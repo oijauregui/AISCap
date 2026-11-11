@@ -42,7 +42,7 @@ Description: "An AI Service device definition."
 * manufacturer 1..1
 * property 1..*
 * property ^slicing.discriminator.type = #value
-* property ^slicing.discriminator.path = "type.coding.code"
+* property ^slicing.discriminator.path = "type"
 * property ^slicing.rules = #open
 * property contains
   inputFormat 1..* and

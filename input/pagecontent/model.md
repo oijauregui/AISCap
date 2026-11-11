@@ -11,22 +11,19 @@ classDiagram
 			<<CapabilityStatement>>
 			kind = instance
 			publisher 1..1 : vendor name
-			software.name 1..1
-			software.version 1..1
+			software.name / version 1..1
 			implementation.url 1..1 : runtime base URL
 			implementation.extension[endpoint] 0..*
-			rest.mode = server
 			rest.operation 1..*
 		}
 		class AIServiceOperationDefinition {
 			<<OperationDefinition>>
 			version, title, publisher, description 1..1
-			kind = operation
-			system = true
+			kind = operation, system = true
 			inputProfile 1..1
 			outputProfile 1..1
-			parameter[study] use=in 1..1
-			parameter[result] use=out 1..*
+			parameter[study] in 1..1
+			parameter[result] out 1..*
 		}
 	}
 
@@ -34,20 +31,20 @@ classDiagram
 		class AIServiceInputParameters {
 			<<Parameters profile>>
 			parameter[study] 1..1
-			part[modality] 1..* CodeableConcept CID 29
-			part[anatomy] 0..* CodeableConcept CID 4
-			part[sliceThickness] 0..1 Quantity mm
-			part[sequence] 0..* CodeableConcept
-			part[patientAge] 0..1 Quantity a
-			part[patientSex] 0..* code
-			part[priors] 0..1 boolean
+			part[modality] 1..* CID 29
+			part[anatomy] 0..* CID 4
+			part[sliceThickness] 0..1 mm
+			part[sequence] 0..*
+			part[patientAge] 0..1 a
+			part[patientSex] 0..*
+			part[priors] 0..1
 		}
 		class AIServiceOutputParameters {
 			<<Parameters profile>>
 			parameter[result] 1..*
-			part[objectType] 1..1 Coding SOP Class UID
-			part[template] 0..1 string
-			part[finding] 0..* CodeableConcept
+			part[objectType] 1..1 SOP Class UID
+			part[template] 0..1
+			part[finding] 0..*
 		}
 		class VendorInputProfile {
 			<<Parameters profile>>
@@ -63,11 +60,11 @@ classDiagram
 		}
 		class AIServiceInputDefinition {
 			<<StructureDefinition profile>>
-			ais-input-1 : base = AIServiceInputParameters
+			ais-input-1
 		}
 		class AIServiceOutputDefinition {
 			<<StructureDefinition profile>>
-			ais-output-1 : base = AIServiceOutputParameters
+			ais-output-1
 		}
 	}
 
@@ -77,7 +74,8 @@ classDiagram
 			identifier[AIServiceID] 1..1
 			deviceName, deviceVersion 1..1
 			manufacturer 1..1
-			property 1..* input properties
+			property 1..* summary facts
+			guideline.relatedArtifact
 		}
 		class AIServiceDevice {
 			<<Device>>
@@ -86,32 +84,60 @@ classDiagram
 		}
 	}
 
+	namespace Clinical_reasoning {
+		class DecisionSupportPlanDefinition {
+			<<PlanDefinition>>
+			type = eca-rule
+			actor.option.typeCanonical
+			action.trigger named-event
+			action.input.requirement DataRequirement
+			action.output.requirement DataRequirement
+			action.definitionCanonical
+		}
+		class GuidanceResponse {
+			<<GuidanceResponse>>
+			moduleCanonical
+			performer Device
+			inputParameters
+			outputParameters
+			indicator
+		}
+	}
+
 	namespace Endpoints {
 		class DICOMDimseEndpoint {
 			<<Endpoint>>
 			identifier[AETitle] 1..1
 			connectionType = dicom-dimse
-			address + IP / port extensions
 		}
 		class DICOMWebEndpoint {
 			<<Endpoint>>
 			connectionType QIDO / WADO / STOW
-			payload.mimeType 1..*
 		}
 	}
 
 	AIServiceVendorCapabilityStatement "1" --> "1..*" AIServiceOperationDefinition : rest.operation.definition
-	AIServiceVendorCapabilityStatement --> DICOMDimseEndpoint : AIServiceEndpointReference
-	AIServiceVendorCapabilityStatement --> DICOMWebEndpoint : AIServiceEndpointReference
+	AIServiceVendorCapabilityStatement --> DICOMDimseEndpoint : endpoint ext
+	AIServiceVendorCapabilityStatement --> DICOMWebEndpoint : endpoint ext
 	AIServiceOperationDefinition --> VendorInputProfile : inputProfile
 	AIServiceOperationDefinition --> VendorOutputProfile : outputProfile
 	AIServiceInputParameters <|-- VendorInputProfile : derives
 	AIServiceOutputParameters <|-- VendorOutputProfile : derives
 	VendorInputProfile ..> AIServiceInputDefinition : validated by
 	VendorOutputProfile ..> AIServiceOutputDefinition : validated by
+	AIService --> AIServiceOperationDefinition : guideline.relatedArtifact
 	AIServiceDevice --> AIService : definition
-	AIServiceDevice --> DICOMDimseEndpoint : AIServiceEndpointReference
-	AIServiceDevice --> DICOMWebEndpoint : AIServiceEndpointReference
+	AIServiceDevice --> DICOMDimseEndpoint : endpoint ext
+	AIServiceDevice --> DICOMWebEndpoint : endpoint ext
+	DecisionSupportPlanDefinition --> AIServiceOperationDefinition : action.definitionCanonical
+	DecisionSupportPlanDefinition --> AIService : actor.option.typeCanonical
+	DecisionSupportPlanDefinition --> AIServiceVendorCapabilityStatement : actor.option.typeCanonical
+	DecisionSupportPlanDefinition ..> VendorInputProfile : input.requirement.profile
+	DecisionSupportPlanDefinition ..> VendorOutputProfile : output.requirement.profile
+	GuidanceResponse --> DecisionSupportPlanDefinition : moduleCanonical
+	GuidanceResponse --> AIServiceDevice : performer
+	GuidanceResponse ..> VendorInputProfile : inputParameters conforms to
+	GuidanceResponse ..> VendorOutputProfile : outputParameters conforms to
 ```
 
 ## Device catalog model
