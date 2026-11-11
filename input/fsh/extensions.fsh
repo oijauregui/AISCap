@@ -20,8 +20,8 @@ Context: Endpoint.address
 Extension: AIServiceEndpointReference
 Id: ai-service-endpoint-reference
 Title: "AI Service Endpoint Reference"
-Description: "A DICOM DIMSE or DICOMweb endpoint used by a deployed AI Service device."
-Context: Device
+Description: "A DICOM DIMSE or DICOMweb endpoint used by a deployed AI Service device or AI service vendor deployment."
+Context: Device, CapabilityStatement.implementation
 * extension 0..0
 * value[x] 1..1
 * value[x] only Reference(DICOMDimseEndpoint or DICOMWebEndpoint)

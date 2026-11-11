@@ -142,3 +142,67 @@ The `AIService` property slices constrain input values as follows:
 `Device` has no native Endpoint reference in the selected FHIR R6 snapshot, so `AIServiceDevice` uses the `AIServiceEndpointReference` extension to reference either endpoint profile. `Device.definition` is constrained to the `AIService` DeviceDefinition profile.
 
 `DICOMWebEndpoint` uses the standard FHIR Endpoint Connection Type codes for QIDO-RS, WADO-RS, STOW-RS, and WADO-URI. DICOMweb payload media types are carried in `Endpoint.payload.mimeType`; MIME types and administrative gender reuse their standard FHIR ValueSets. Patient age and prior-study requirements remain a UCUM `Quantity` and boolean, respectively, so they do not need ValueSets.
+
+## Vendor capabilities and AI service operations
+
+An AI vendor deployment is described by an `AIServiceVendorCapabilityStatement`. Each AI service it offers is an `AIServiceOperationDefinition` referenced from `CapabilityStatement.rest.operation.definition`. The operation is executed over DICOM (DIMSE, DICOMweb, or UPS); the FHIR resources only describe the contract.
+
+```mermaid
+classDiagram
+	class AIServiceVendorCapabilityStatement {
+		profile of CapabilityStatement
+		kind = instance
+		publisher 1..1 vendor
+		software.name / version 1..1
+		implementation.url 1..1 runtime base URL
+		implementation endpoint extension 0..*
+		rest.operation 1..*
+	}
+	class AIServiceOperationDefinition {
+		profile of OperationDefinition
+		version, title, publisher, description 1..1
+		inputProfile 1..1
+		outputProfile 1..1
+		parameter[study] in
+		parameter[result] out
+	}
+	class AIServiceInputParameters {
+		profile of Parameters
+		parameter[study].part modality 1..*
+		anatomy, sliceThickness, sequence
+		patientAge, patientSex, priors 0..
+	}
+	class AIServiceOutputParameters {
+		profile of Parameters
+		parameter[result].part objectType 1..1
+		template, finding 0..
+	}
+	class VendorInputProfile {
+		profile of AIServiceInputParameters
+		tightened cardinalities, fixed codes,
+		min/max values, FHIRPath invariants
+	}
+	class VendorOutputProfile {
+		profile of AIServiceOutputParameters
+	}
+	AIServiceVendorCapabilityStatement "1" --> "1..*" AIServiceOperationDefinition : rest.operation.definition
+	AIServiceVendorCapabilityStatement ..> DICOMDimseEndpoint : AIServiceEndpointReference
+	AIServiceOperationDefinition --> VendorInputProfile : inputProfile
+	AIServiceOperationDefinition --> VendorOutputProfile : outputProfile
+	AIServiceInputParameters <|-- VendorInputProfile
+	AIServiceOutputParameters <|-- VendorOutputProfile
+```
+
+Rules:
+
+* The base input profile defines the data elements a service can constrain. `modality` is mandatory for all services; the others are optional and each service tightens only those that apply (cardinality, fixed codes, narrower bindings, `minValue`/`maxValue`).
+* Conditional rules between elements are expressed as FHIRPath invariants on `parameter[study]` of the vendor input profile, e.g. `acme-ich-1`: *if modality is CT, slice thickness SHALL be present and ≤ 5 mm*.
+* A vendor input/output profile SHALL derive directly from `AIServiceInputParameters` / `AIServiceOutputParameters`. This is checked by validating the vendor StructureDefinition against `AIServiceInputDefinition` / `AIServiceOutputDefinition` (invariants `ais-input-1`, `ais-output-1`); the FHIR validator does not follow the `inputProfile` canonical to check this itself.
+* A consumer can check whether a study is suitable for a service by building a `Parameters` instance from the DICOM header values and validating it against the service's `inputProfile` (see the `ChestCTStudyForLungNodule` and `HeadCTStudyForHemorrhage` examples).
+
+The example vendor `AcmeAICapabilityStatement` offers two services:
+
+| Service | Input | Output |
+| --- | --- | --- |
+| `AcmeLungNoduleDetection` | CT, thorax, slice thickness ≤ 2.5 mm, age ≥ 18 | Segmentation + Comprehensive 3D SR (TID 1500) |
+| `AcmeHemorrhageDetection` | CT or MR, head; CT ⇒ slice thickness ≤ 5 mm; MR ⇒ sequence required | Secondary Capture + Comprehensive SR |
