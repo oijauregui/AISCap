@@ -80,6 +80,7 @@ dependencies:
 menu:
   Home: index.html
   Model: model.html
+  Input Conditions: input-conditions.html
   Artifacts: artifacts.html
 
 # ╭───────────────────────────Less Common Implementation Guide Properties──────────────────────────╮
