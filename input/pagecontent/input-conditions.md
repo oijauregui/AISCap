@@ -9,7 +9,7 @@ flowchart LR
   SD["ImagingStudy profile<br/>AcmeHemorrhageImagingStudy"]
   INV["Invariant acme-ich-1 (FHIRPath)<br/>a head series that is<br/>CT with slice thickness ≤ 5 mm<br/>OR MR with a sequence"]
   STUDY["ImagingStudy<br/>(from DICOM headers)"]
-  VAL{{"FHIR validator"}}
+  VAL(["FHIR validator"])
 
   PD --> DR
   DR -- "profile" --> SD
