@@ -1,55 +1,43 @@
 # IHE AI Service Capabilities (IHEAISCap)
 
-FHIR R6 (`6.0.0-snapshot1`) Implementation Guide, authored in FSH, for describing **AI services for diagnostic imaging**:
+FHIR R6 (`6.0.0-snapshot1`) Implementation Guide, authored in FSH, for **discovering AI services for diagnostic imaging**. Clients can find services by:
 
-* **who** the service is: vendor, product, version, regulatory/intended use;
-* **what data it needs**: modality, anatomy, slice thickness, patient age, MR sequence, and rules between them (e.g. *if CT then slice thickness ≤ 5 mm*);
-* **what it produces**: DICOM Segmentation, Structured Report (TID 1500), Secondary Capture, and similar objects;
-* **where it runs**: the runtime endpoints (DICOM DIMSE, DICOMweb, base URL).
+* **who** provides them: vendor, product, version, intended use;
+* **what data they need**: modality, anatomy, slice thickness, MR sequence, patient age, and rules between them (e.g. *CT ⇒ slice thickness ≤ 5 mm*);
+* **what they produce**: DICOM Segmentation, Structured Report (TID 1500), Secondary Capture, and similar objects.
 
-The services themselves are **executed over DICOM** (DIMSE, DICOMweb, or UPS workitems). FHIR is used only to **describe** and **discover** them, and to **record** their executions. That boundary between the two standards is intentional.
+**Scope is discovery only.** Invoking a service, and recording its executions, is out of scope; the services themselves run over DICOM. Deployed instances and their DICOM endpoints can still be described with `Device` → `Endpoint`.
 
 ---
 
 ## Contents
 
-1. [Design options considered](#1-design-options-considered)
+1. [Approach](#1-approach)
 2. [Model](#2-model)
-3. [Input and output data requirements](#3-input-and-output-data-requirements)
-4. [Rules between fields (FHIRPath invariants)](#4-rules-between-fields-fhirpath-invariants)
-5. [Linking the catalog (Device) and the contract (Operation)](#5-linking-the-catalog-device-and-the-contract-operation)
-6. [Clinical Reasoning module and CDS Hooks](#6-clinical-reasoning-module-and-cds-hooks)
-7. [Examples](#7-examples)
-8. [Building and validating](#8-building-and-validating)
-9. [Known issues and open points](#9-known-issues-and-open-points)
+3. [Input requirements](#3-input-requirements)
+4. [Output description](#4-output-description)
+5. [Discovery queries](#5-discovery-queries)
+6. [Relation to the Clinical Reasoning module and CDS Hooks](#6-relation-to-the-clinical-reasoning-module-and-cds-hooks)
+7. [Design history](#7-design-history)
+8. [Examples](#8-examples)
+9. [Building and validating](#9-building-and-validating)
+10. [Known issues and open points](#10-known-issues-and-open-points)
 
 ---
 
-## 1. Design options considered
+## 1. Approach
 
-| Need | A. `DeviceDefinition` / `Device` in a shared registry | B. `CapabilityStatement` + `OperationDefinition` per vendor | Chosen: hybrid |
-|---|---|---|---|
-| Vendor, version, regulatory, intended use | ✅ native (`manufacturer`, `deviceVersion`, `regulatoryIdentifier`, `guideline.intendedUse`) | ⚠️ partial (`software`, `publisher`) | ✅ |
-| Simple input facts (modality, age, sex) | ✅ `property` | ✅ | ✅ |
-| Combined/conditional rules (≤ 5 mm, CT ⇒ …) | ❌ `property` is a flat list | ✅ profiles + invariants | ✅ |
-| Output format (SEG / SR / SC) | ⚠️ `property` or `conformsTo` | ✅ `outputProfile` | ✅ |
-| Runtime endpoint | ✅ `Device` + `Endpoint` | ✅ `implementation.url` | ✅ |
-| Discovery across vendors | ✅ one database (needs a custom SearchParameter on `property`) | ❌ must know each base URL | ✅ |
+Each AI service is a **`PlanDefinition`** (the Clinical Reasoning "knowledge artifact" resource) stored in a shared FHIR server:
 
-The hybrid uses:
+* **`useContext`** (code `focus`) lists the accepted modalities and anatomy. This makes services findable with **standard** search parameters on any FHIR server.
+* **`actor.option.typeCanonical`** points to the **`AIService` DeviceDefinition**, the catalog entry with vendor, version, regulatory data and intended use. Deployed instances are `AIServiceDevice` (`Device.definition` → `AIService`), which reference their DICOM `Endpoint`s.
+* **`action.input.requirement`** (`DataRequirement`) describes the **input data**:
+  * `type = ImagingStudy` with `profile` = the service's ImagingStudy profile;
+  * `codeFilter` (modality, anatomy) and `valueFilter` (slice thickness), which are searchable and can be turned into queries;
+  * optionally `type = Patient` (e.g. adult patients).
+* **`action.output.requirement`** describes the **output data**: `ImagingSelection` profiles that fix the DICOM SOP Class, with `codeFilter` on the produced object modality (SEG, SR).
 
-* **`CapabilityStatement`** for one vendor deployment, listing its services;
-* **`OperationDefinition`** for one AI service, i.e. the **data contract**;
-* **`Parameters` profiles** referenced from `inputProfile` / `outputProfile` for the detailed input and output requirements;
-* **`DeviceDefinition` / `Device`**, kept for the product catalog and deployed instances, now linked to the contract.
-
-### Why `Parameters` profiles and not logical models
-
-`OperationDefinition.inputProfile` is typed `canonical(StructureDefinition)`, but its **definition** says: *"a single profile that covers all the parameters. The profile is a constraint on the parameters resource as a whole."* The HL7 validator enforces this, so a logical model there gives the error *"The 'in' profile … is not a profile on the 'Parameters' resource"*.
-
-The comment on the element also says the constraints apply *"whether the operation is invoked by a POST with parameters or not"*. Using the profile to describe the payload of an operation carried over DICOM is therefore consistent with the specification.
-
-To make clear that this is a description of the payload rather than a list of runtime arguments, all inputs are grouped under one `study` parameter and all outputs under `result`.
+DICOM acquisition attributes that `ImagingStudy` does not carry are added as **series extensions**: slice thickness and MR sequence.
 
 ---
 
@@ -59,105 +47,61 @@ To make clear that this is a description of the payload rather than a list of ru
 classDiagram
 	direction LR
 
-	namespace Vendor_and_services {
-		class AIServiceVendorCapabilityStatement {
-			<<CapabilityStatement>>
-			kind = instance
-			publisher 1..1 : vendor name
-			software.name / version 1..1
-			implementation.url 1..1 : runtime base URL
-			implementation.extension[endpoint] 0..*
-			rest.operation 1..*
-		}
-		class AIServiceOperationDefinition {
-			<<OperationDefinition>>
-			version, title, publisher, description 1..1
-			kind = operation, system = true
-			inputProfile 1..1
-			outputProfile 1..1
-			parameter[study] in 1..1
-			parameter[result] out 1..*
+	namespace Service_definition {
+		class AIServicePlanDefinition {
+			<<PlanDefinition>>
+			url, version, title, publisher, description 1..1
+			useContext 1..* focus = modality / anatomy
+			actor.option.typeCanonical 1..1 AIService
+			action.input.requirement 1..* DataRequirement
+			action.output.requirement 1..* DataRequirement
+			aisp-1 modality in useContext
+			aisp-2 ImagingStudy input with modality codes
 		}
 	}
 
-	namespace Data_requirements {
-		class AIServiceInputParameters {
-			<<Parameters profile>>
-			parameter[study] 1..1
-			part[modality] 1..* CID 29
-			part[anatomy] 0..* CID 4
-			part[sliceThickness] 0..1 mm
-			part[sequence] 0..*
-			part[patientAge] 0..1 a
-			part[patientSex] 0..*
-			part[priors] 0..1
+	namespace Input_requirements {
+		class AIServiceImagingStudy {
+			<<ImagingStudy profile>>
+			series 1..*
+			series.modality CID 29 required
+			series.extension[sliceThickness] 0..1 mm
+			series.extension[mrSequence] 0..*
 		}
-		class AIServiceOutputParameters {
-			<<Parameters profile>>
-			parameter[result] 1..*
-			part[objectType] 1..1 SOP Class UID
-			part[template] 0..1
-			part[finding] 0..*
+		class ServiceImagingStudyProfile {
+			<<ImagingStudy profile>>
+			FHIRPath invariant
+			e.g. head series AND CT le 5 mm OR MR with sequence
 		}
-		class VendorInputProfile {
-			<<Parameters profile>>
-			tightened cardinality
-			fixed codes / narrower bindings
-			minValue / maxValue
-			FHIRPath invariants
+		class AIServiceAdultPatient {
+			<<Patient profile>>
+			birthDate 1..1
+			ais-adult age ge 18
 		}
-		class VendorOutputProfile {
-			<<Parameters profile>>
-			allowed objectType codes
-			fixed finding codes
-		}
-		class AIServiceInputDefinition {
-			<<StructureDefinition profile>>
-			ais-input-1
-		}
-		class AIServiceOutputDefinition {
-			<<StructureDefinition profile>>
-			ais-output-1
+	}
+
+	namespace Output_description {
+		class ServiceOutputProfile {
+			<<ImagingSelection profile>>
+			modality e.g. SEG / SR
+			instance.sopClass fixed SOP Class UID
 		}
 	}
 
 	namespace Catalog_and_deployment {
 		class AIService {
 			<<DeviceDefinition>>
+			url, version
 			identifier[AIServiceID] 1..1
 			deviceName, deviceVersion 1..1
 			manufacturer 1..1
 			property 1..* summary facts
-			guideline.relatedArtifact
 		}
 		class AIServiceDevice {
 			<<Device>>
 			definition 1..1 canonical AIService
 			extension[endpoint] 1..*
 		}
-	}
-
-	namespace Clinical_reasoning {
-		class DecisionSupportPlanDefinition {
-			<<PlanDefinition>>
-			type = eca-rule
-			actor.option.typeCanonical
-			action.trigger named-event
-			action.input.requirement DataRequirement
-			action.output.requirement DataRequirement
-			action.definitionCanonical
-		}
-		class GuidanceResponse {
-			<<GuidanceResponse>>
-			moduleCanonical
-			performer Device
-			inputParameters
-			outputParameters
-			indicator
-		}
-	}
-
-	namespace Endpoints {
 		class DICOMDimseEndpoint {
 			<<Endpoint>>
 			identifier[AETitle] 1..1
@@ -169,263 +113,251 @@ classDiagram
 		}
 	}
 
-	AIServiceVendorCapabilityStatement "1" --> "1..*" AIServiceOperationDefinition : rest.operation.definition
-	AIServiceVendorCapabilityStatement --> DICOMDimseEndpoint : endpoint ext
-	AIServiceVendorCapabilityStatement --> DICOMWebEndpoint : endpoint ext
-	AIServiceOperationDefinition --> VendorInputProfile : inputProfile
-	AIServiceOperationDefinition --> VendorOutputProfile : outputProfile
-	AIServiceInputParameters <|-- VendorInputProfile : derives
-	AIServiceOutputParameters <|-- VendorOutputProfile : derives
-	VendorInputProfile ..> AIServiceInputDefinition : validated by
-	VendorOutputProfile ..> AIServiceOutputDefinition : validated by
-	AIService --> AIServiceOperationDefinition : guideline.relatedArtifact
+	namespace Search_parameters {
+		class PlanDefinitionSearch {
+			<<SearchParameter>>
+			input-code token
+			output-code token
+			ai-service reference
+		}
+		class ImagingStudySearch {
+			<<SearchParameter>>
+			slice-thickness quantity
+			mr-sequence token
+		}
+	}
+
+	AIServicePlanDefinition --> AIService : actor.option.typeCanonical
+	AIServicePlanDefinition --> ServiceImagingStudyProfile : input.requirement.profile
+	AIServicePlanDefinition --> AIServiceAdultPatient : input.requirement.profile
+	AIServicePlanDefinition --> ServiceOutputProfile : output.requirement.profile
+	AIServiceImagingStudy <|-- ServiceImagingStudyProfile : derives
 	AIServiceDevice --> AIService : definition
 	AIServiceDevice --> DICOMDimseEndpoint : endpoint ext
 	AIServiceDevice --> DICOMWebEndpoint : endpoint ext
-	DecisionSupportPlanDefinition --> AIServiceOperationDefinition : action.definitionCanonical
-	DecisionSupportPlanDefinition --> AIService : actor.option.typeCanonical
-	DecisionSupportPlanDefinition --> AIServiceVendorCapabilityStatement : actor.option.typeCanonical
-	DecisionSupportPlanDefinition ..> VendorInputProfile : input.requirement.profile
-	DecisionSupportPlanDefinition ..> VendorOutputProfile : output.requirement.profile
-	GuidanceResponse --> DecisionSupportPlanDefinition : moduleCanonical
-	GuidanceResponse --> AIServiceDevice : performer
-	GuidanceResponse ..> VendorInputProfile : inputParameters conforms to
-	GuidanceResponse ..> VendorOutputProfile : outputParameters conforms to
+	PlanDefinitionSearch ..> AIServicePlanDefinition : searches
+	ImagingStudySearch ..> AIServiceImagingStudy : searches
 ```
 
-`VendorInputProfile` / `VendorOutputProfile` stand for the profiles each AI service publishes, e.g. `AcmeHemorrhageInput`. `DecisionSupportPlanDefinition` and `GuidanceResponse` are **examples** of the Clinical Reasoning pattern; they are not profiled yet.
+`ServiceImagingStudyProfile` and `ServiceOutputProfile` stand for the profiles each service publishes, e.g. `AcmeHemorrhageImagingStudy` or `AcmeLungNoduleSegmentation`.
 
 | Artifact | File | Role |
 |---|---|---|
-| `AIServiceVendorCapabilityStatement` | [operations.fsh](input/fsh/operations.fsh) | One vendor deployment; lists its AI services |
-| `AIServiceOperationDefinition` | [operations.fsh](input/fsh/operations.fsh) | One AI service; carries the data contract |
-| `AIServiceInputParameters` / `AIServiceOutputParameters` | [operations.fsh](input/fsh/operations.fsh) | Base input/output data elements that services constrain |
-| `AIServiceInputDefinition` / `AIServiceOutputDefinition` | [operations.fsh](input/fsh/operations.fsh) | Rules for the StructureDefinitions referenced by `inputProfile` / `outputProfile` |
-| `AIServiceOutputObjectTypeVS` | [operations.fsh](input/fsh/operations.fsh) | DICOM SOP Classes (by UID) an AI service can produce |
-| `AIService` (`DeviceDefinition`) / `AIServiceDevice` (`Device`) | [profiles.fsh](input/fsh/profiles.fsh) | Product catalog / deployed instance |
-| `DICOMDimseEndpoint` / `DICOMWebEndpoint` | [profiles.fsh](input/fsh/profiles.fsh) | Runtime DICOM endpoints |
-| `AIServiceEndpointReference` | [extensions.fsh](input/fsh/extensions.fsh) | Endpoint link from `Device` and `CapabilityStatement.implementation` |
+| `AIServicePlanDefinition` | [discovery.fsh](input/fsh/discovery.fsh) | One discoverable AI service |
+| `AIServiceImagingStudy` | [discovery.fsh](input/fsh/discovery.fsh) | Base input study profile; services derive from it |
+| `AIServiceSliceThickness`, `AIServiceMRSequence` | [discovery.fsh](input/fsh/discovery.fsh) | `ImagingStudy.series` extensions for DICOM attributes |
+| `input-code`, `output-code`, `ai-service` | [discovery.fsh](input/fsh/discovery.fsh) | SearchParameters on `PlanDefinition` |
+| `slice-thickness`, `mr-sequence` | [discovery.fsh](input/fsh/discovery.fsh) | SearchParameters on `ImagingStudy` |
+| `AIServiceAdultPatient` | [discovery-examples.fsh](input/fsh/discovery-examples.fsh) | Reusable patient requirement (age ≥ 18) |
+| `AIService` / `AIServiceDevice` | [profiles.fsh](input/fsh/profiles.fsh) | Catalog entry / deployed instance |
+| `DICOMDimseEndpoint` / `DICOMWebEndpoint` | [profiles.fsh](input/fsh/profiles.fsh) | DICOM endpoints of deployed instances |
 
 ---
 
-## 3. Input and output data requirements
+## 3. Input requirements
 
-**Base input profile** `AIServiceInputParameters`. All parts sit under `parameter[study]`:
+### 3.1 `DataRequirement` on `ImagingStudy`
 
-| Part | Type | Base cardinality | Binding / unit |
-|---|---|---|---|
-| `modality` | CodeableConcept | **1..\*** (every service must state it) | DICOM CID 29, required |
-| `anatomy` | CodeableConcept | 0..\* | DICOM CID 4, required |
-| `sliceThickness` | Quantity | 0..1 | UCUM `mm` |
-| `sequence` | CodeableConcept | 0..\* | local sequence VS, extensible |
-| `patientAge` | Quantity | 0..1 | UCUM `a` |
-| `patientSex` | code | 0..\* | administrative-gender |
-| `priors` | boolean | 0..1 | |
-
-**Base output profile** `AIServiceOutputParameters`. One or more `parameter[result]`, each with:
-
-| Part | Type | Base cardinality | Binding |
-|---|---|---|---|
-| `objectType` | Coding | **1..1** | DICOM SOP Class UID (`urn:ietf:rfc:3986`), e.g. Segmentation, Comprehensive (3D) SR, Secondary Capture, Parametric Map, KOS |
-| `template` | string | 0..1 | e.g. `TID 1500` |
-| `finding` | CodeableConcept | 0..\* | |
-
-**What a service can do** in its own profile, derived from the base:
-
-* make optional parts mandatory (`0..1` → `1..1`) or remove them (`0..0`);
-* fix codes (`modality = DCM#CT`) or narrow bindings to a smaller value set;
-* set ranges (`^maxValueQuantity = 2.5 'mm'`, `^minValueQuantity = 18 'a'`);
-* add FHIRPath invariants for rules between fields (section 4).
-
-A service **cannot** relax the base: SUSHI refuses `modality 0..1`.
-
-**Enforcing that a service's profile derives from the base.** The FHIR validator does **not** follow the `inputProfile` canonical and check the target against `only Canonical(...)`. The derivation is therefore checked by validating the service's StructureDefinition itself against `AIServiceInputDefinition` / `AIServiceOutputDefinition`, using invariants `ais-input-1` / `ais-output-1`:
+`DataRequirement.profile` is *"the profile of the required data"*, and `type` is *"the type name of a resource. For profiles, this value is set to the type of the base resource of the profile"*. The natural input is therefore a profile on the clinical data itself (`ImagingStudy`, `Patient`), not on `Parameters`.
 
 ```
-derivation = 'constraint' and type = 'Parameters'
-  and baseDefinition = 'http://example.org/StructureDefinition/ai-service-input-parameters'
+action.input.requirement
+  type        = ImagingStudy
+  profile     = AcmeHemorrhageImagingStudy     ← full rules (validatable)
+  codeFilter  path = series.modality           code = DCM#CT, DCM#MR   ← searchable
+  codeFilter  path = series.bodySite.concept   code = SCT#69536005     ← searchable
+  valueFilter searchParam = slice-thickness  comparator = le  value = 5 mm   (simple ranges)
 ```
 
-**Checking a study.** A consumer builds a `Parameters` instance from the DICOM header values and validates it against the service's `inputProfile`. That answers "can this study be sent to this service?" before anything is sent over DICOM.
+* List modalities as explicit `codeFilter.code`s, not only `valueSet`, so the `input-code` search finds them. Invariant `aisp-2` enforces this.
+* `valueFilter.path` may only use plain element names, constant indexes and `.resolve()`, so it can't pick out an extension by URL. Extension-based filters use `valueFilter.searchParam` with the custom `slice-thickness` SearchParameter instead.
 
----
+### 3.2 DICOM attributes as `ImagingStudy.series` extensions
 
-## 4. Rules between fields (FHIRPath invariants)
+| Extension | Type | DICOM source |
+|---|---|---|
+| `ai-service-slice-thickness` | Quantity (UCUM `mm`) | Slice Thickness (0018,0050) |
+| `ai-service-mr-sequence` | CodeableConcept (local sequence VS, extensible) | Sequence Name (0018,0024), Scanning Sequence (0018,0020), … |
 
-FHIR Patch is **not** the right tool here: it is an operation that modifies resources, not a way to express constraints. Rules between fields are **invariants** (`obeys`) on the service's input profile, placed on `parameter[study]`:
+Add further extensions (kVp, contrast, reconstruction kernel, …) the same way, ideally each with a SearchParameter.
+
+### 3.3 Rules between fields (FHIRPath invariants)
+
+FHIR Patch is not the right tool: it is an operation that modifies resources. Rules are **invariants on the service's ImagingStudy profile**. They are written as "*the study has at least one series that …*", so localizers and other extra series don't make a study fail:
 
 ```fsh
 Invariant: acme-ich-1
-Description: "If the modality is CT, the slice thickness SHALL be present and SHALL NOT exceed 5 mm."
+Description: "The study SHALL contain a head series that is either CT with slice thickness ≤ 5 mm, or MR with at least one sequence stated."
 Severity: #error
-Expression: "part.where(name = 'modality').value.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'CT').exists() implies part.where(name = 'sliceThickness').value.where(value <= 5).exists()"
-
-Invariant: acme-ich-2
-Description: "If the modality is MR, at least one sequence SHALL be present."
-Severity: #error
-Expression: "part.where(name = 'modality').value.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'MR').exists() implies part.where(name = 'sequence').exists()"
+Expression: "series.where(bodySite.concept.coding.where(system = 'http://snomed.info/sct' and code = '69536005').exists()
+  and ((modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'CT').exists()
+        and extension('http://example.org/StructureDefinition/ai-service-slice-thickness').value.where(value <= 5).exists())
+    or (modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'MR').exists()
+        and extension('http://example.org/StructureDefinition/ai-service-mr-sequence').exists()))).exists()"
 ```
 
-Write the right-hand side as `….where(value <= 5).exists()`, not `… .value <= 5`. The second form evaluates to empty when slice thickness is missing, and the rule would then pass silently.
+Write a numeric comparison as `….where(value <= 5).exists()` rather than `… .value <= 5`. The second form evaluates to empty when the value is missing, and the rule would then pass silently.
 
-Results from the HL7 validator against `AcmeHemorrhageInput`:
+Results from the HL7 validator against `AcmeHemorrhageImagingStudy`:
 
 | Study | Expected | Result |
 |---|---|---|
-| Head CT, 5 mm | pass | ✅ 0 errors |
-| CT, 7 mm | reject | ❌ `acme-ich-1` |
-| CT, no slice thickness | reject | ❌ `acme-ich-1` |
-| MR, no sequence | reject | ❌ `acme-ich-2` |
-| MR with T2 sequence | pass | ✅ 0 errors |
-| US (not accepted) | reject | ❌ value set binding |
+| Head CT, 5 mm | pass | ✅ |
+| Head CT, 7 mm | reject | ❌ `acme-ich-1` |
+| Head CT, no slice thickness | reject | ❌ `acme-ich-1` |
+| Head MR, no sequence | reject | ❌ `acme-ich-1` |
+| Head MR with T2 sequence | pass | ✅ |
+| Head CT 7 mm + thorax CT 1.25 mm (no qualifying head series) | reject | ❌ `acme-ich-1` |
+| Head localizer 10 mm + head CT 5 mm | pass | ✅ |
 
-Against `AcmeLungNoduleInput`, CT at 3 mm (max 2.5) for a 12-year-old (min 18) is rejected by the `maxValue` and `minValue` checks.
+Also tested: thorax CT at 3 mm is rejected by `acme-lung-1` (max 2.5 mm); a patient born in 2015 is rejected by `ais-adult`.
 
----
-
-## 5. Linking the catalog (Device) and the contract (Operation)
-
-Without links, the `DeviceDefinition`/`Device` side and the `CapabilityStatement`/`OperationDefinition` side only meet at the `Endpoint`s. The links used now:
-
-| From | To | Element | Notes |
-|---|---|---|---|
-| `AIService` (DeviceDefinition) | `OperationDefinition` | `guideline.relatedArtifact.resource` (`type = documentation`) | Standard element; "this product's data contract is this operation" |
-| `PlanDefinition` | `OperationDefinition` | `action.definitionCanonical` | Standard; R6 allows `OperationDefinition` here |
-| `PlanDefinition` | `AIService` and/or `CapabilityStatement` | `actor.option.typeCanonical` | Standard; R6 allows `DeviceDefinition` and `CapabilityStatement` |
-| `GuidanceResponse` | `AIServiceDevice` | `performer` | Standard; the deployed instance that ran |
-| `AIServiceDevice` | `AIService` | `definition` | Standard |
-| `CapabilityStatement` / `Device` | `Endpoint` | `AIServiceEndpointReference` extension | R6 `Device` has no `endpoint` element |
-
-There is still **no direct link** between `AIServiceDevice` and the vendor `CapabilityStatement`. R6 has no element for it; an extension would be needed if that link is wanted.
-
-To avoid drift, treat the **input profile as the normative requirements** and keep `DeviceDefinition.property` only as a few **searchable summary facts** (modality, anatomy, output type).
+A consumer can therefore check "is this study suitable for this service?" by validating its `ImagingStudy` (e.g. produced from the DICOM headers) against the service's input profile.
 
 ---
 
-## 6. Clinical Reasoning module and CDS Hooks
+## 4. Output description
+
+Outputs are `ImagingSelection` profiles: an ImagingSelection points to DICOM instances and has `modality` and `instance.sopClass`. They are referenced from `action.output.requirement.profile`, with a `codeFilter` on `modality` so the output is searchable:
+
+| Output | `modality` | `instance.sopClass` |
+|---|---|---|
+| Segmentation | `DCM#SEG` | `1.2.840.10008.5.1.4.1.1.66.4` |
+| Comprehensive 3D SR (TID 1500) | `DCM#SR` | `1.2.840.10008.5.1.4.1.1.88.34` |
+| Comprehensive SR | `DCM#SR` | `1.2.840.10008.5.1.4.1.1.88.33` |
+| Secondary Capture | (source modality / `OT`) | `1.2.840.10008.5.1.4.1.1.7` |
+
+`instance.sopClass` is of type `oid`, so it can't be used in a `codeFilter`. Discovery by output therefore uses `modality`, and the exact SOP Class is in the profile.
+
+---
+
+## 5. Discovery queries
+
+Verified on a local HAPI FHIR JPA server (R5, which has the same `PlanDefinition` input/actor structure) loaded with the examples and custom SearchParameters:
+
+| Question | Query | Result |
+|---|---|---|
+| Services accepting CT (standard search) | `PlanDefinition?context-type-value=focus$http://dicom.nema.org/resources/ontology/DCM\|CT` | Lung nodule, Hemorrhage |
+| Services accepting MR (standard) | `PlanDefinition?context-type-value=focus$…DCM\|MR` | Hemorrhage |
+| Services for the head (standard) | `PlanDefinition?context=http://snomed.info/sct\|69536005` | Hemorrhage |
+| Input requirement includes CT (custom) | `PlanDefinition?input-code=http://dicom.nema.org/resources/ontology/DCM\|CT` | Lung nodule, Hemorrhage |
+| Input requirement includes US | `PlanDefinition?input-code=…DCM\|US` | none |
+| Produces a Segmentation (custom) | `PlanDefinition?output-code=…DCM\|SEG` | Lung nodule |
+| CT in, SEG out | `PlanDefinition?input-code=…DCM\|CT&output-code=…DCM\|SEG` | Lung nodule |
+| By vendor (standard) | `PlanDefinition?publisher=Acme` | both |
+| Studies with a series ≤ 2.5 mm (custom) | `ImagingStudy?slice-thickness=le2.5\|http://unitsofmeasure.org\|mm` | Chest CT |
+| Service + catalog entry (custom) | `PlanDefinition?input-code=…\|MR&_include=PlanDefinition:ai-service` | see note |
+
+**Notes:**
+
+* All AI service definitions can also be listed with the standard `PlanDefinition?_profile=http://example.org/StructureDefinition/ai-service-plan-definition`, provided instances declare `meta.profile`. This query was not run in the test.
+* The `useContext` searches work on any FHIR server without configuration. The `input-code`, `output-code`, `ai-service`, `slice-thickness` and `mr-sequence` searches require loading the custom SearchParameters.
+* `_include=PlanDefinition:ai-service` resolves the canonical to the `DeviceDefinition`. That needs `DeviceDefinition.url`, which exists only from R6, so it couldn't be shown on the R5 test server.
+* `ImagingStudy` searches don't tie conditions to the same series: `modality=CT&slice-thickness=le5` could match a CT series plus a different thin series. A **composite** SearchParameter on `series` would fix this.
+
+---
+
+## 6. Relation to the Clinical Reasoning module and CDS Hooks
 
 References: [Clinical Reasoning module](https://hl7.org/fhir/clinicalreasoning-module.html), [CDS on FHIR](https://hl7.org/fhir/clinicalreasoning-cds-on-fhir.html), [CDS Hooks](https://cds-hooks.hl7.org/).
 
-### 6.1 How a CDS service is represented
+**How CDS services are represented:**
 
-**In CDS Hooks.** The service publishes a **discovery** endpoint (`GET {base}/cds-services`). Each service entry has:
+* **CDS Hooks** advertises services on a discovery endpoint (`GET {base}/cds-services`). Each entry has:
+  * `id`, `title`, `description`;
+  * `hook`: the workflow point that triggers it;
+  * `prefetch`: the data needed, as FHIR query templates;
+  * `usageRequirements`.
 
-| CDS Hooks field | Meaning |
+  Responses are **cards** (`summary`, `detail`, `indicator`, `source`, `suggestions`, `links`).
+* The **Clinical Reasoning module** maps:
+  * service → `PlanDefinition` (`url` → `id`, `title`, `description`);
+  * hook → `PlanDefinition.action.trigger` (`TriggerDefinition`, `named-event`);
+  * prefetch → `DataRequirement`;
+  * logic → CQL `Library` / `action.condition`;
+  * response → `GuidanceResponse` + `RequestOrchestration` (cards → `RequestOrchestration.action`).
+
+**How data requirements and outputs are expressed:**
+
+* **Inputs:** `DataRequirement` (`type`, `profile`, `codeFilter`, `dateFilter`, `valueFilter`, `sort`, `limit`), mapped one-to-one to prefetch query URLs.
+* **Outputs:** `PlanDefinition.action.output.requirement` (also a `DataRequirement`) at design time; cards / `RequestOrchestration` / `GuidanceResponse.result` at run time.
+
+**What this IG reuses:**
+
+| Clinical Reasoning / CDS Hooks | This IG |
 |---|---|
-| `id` | Service id; invoked at `POST {base}/cds-services/{id}` |
-| `hook` | Workflow point when it is called, e.g. `patient-view`, `order-select`, `order-sign` |
-| `title`, `description` | Human-readable metadata |
-| `prefetch` | Data needed, as **FHIR query templates** such as `Patient/{{context.patientId}}` |
-| `usageRequirements` | Free-text prerequisites |
+| Service = `PlanDefinition` | `AIServicePlanDefinition` |
+| Prefetch = `DataRequirement` | `action.input.requirement` on `ImagingStudy` / `Patient` |
+| Output = `action.output` | `action.output.requirement` on `ImagingSelection` profiles |
+| `actor` / `participant` | `actor.option.typeCanonical` → `AIService` DeviceDefinition |
+| Hook / trigger | not used (no runtime) |
+| Cards / `GuidanceResponse` | not used (no runtime) |
 
-The request carries `hook`, `hookInstance`, `context` (defined by the hook), `prefetch` results and `fhirServer`. The response is **cards** (`summary`, `detail`, `indicator` info/warning/critical, `source`, `suggestions`/`actions`, `links`) and, in CDS Hooks 2.0, `systemActions`.
-
-**In the FHIR Clinical Reasoning module**, the CDS on FHIR page maps it as follows:
-
-| CDS Hooks | FHIR Clinical Reasoning |
-|---|---|
-| Service | `PlanDefinition` (`url` minus base → `id`; `title`; `description`) |
-| Hook | `PlanDefinition.action.trigger` (`TriggerDefinition`, `type = named-event`, `name` = hook), or a reusable `EventDefinition` |
-| Hook context fields | `ParameterDefinition` (`name`, `min`/`max`, `type`, `profile`) |
-| Prefetch | `DataRequirement` (on `PlanDefinition.action.input` or `Library.dataRequirement`) → FHIR query |
-| Service logic | `PlanDefinition.library` (CQL `Library`) and `action.condition` expressions; evaluated with `PlanDefinition/$apply` |
-| Response | `GuidanceResponse` + `RequestOrchestration` |
-| Card / suggestion / action | `RequestOrchestration.action` / `.action.action` / `.action.action.action` |
-| Card indicator | `RequestOrchestration.priority`; in R6 also `GuidanceResponse.indicator` (bound to `cdshooks-indicator`) |
-| Request service | `GuidanceResponse.performer` (a `Device`) |
-
-R5 core defined `CDSHooksServicePlanDefinition`, `CDSHooksGuidanceResponse` and `CDSHooksRequestOrchestration` profiles and a `cqf-cdsHooksEndpoint` extension. **These are not in the R6 `6.0.0-snapshot1` core package.** The extension now lives in the FHIR extensions pack, and the CDS-related profiles are expected to sit in the Clinical Reasoning IGs (CRMI / CPG).
-
-### 6.2 How data requirements are expressed
-
-`DataRequirement` describes **FHIR data** that a module needs:
-
-* `type` (FHIR resource type) and `profile`;
-* `subject`;
-* `codeFilter` (`path` + `valueSet` / `code`);
-* `dateFilter`;
-* `valueFilter` (R6: `path`, `comparator`, value);
-* `sort`, `limit`.
-
-The CDS on FHIR page maps it directly to a prefetch query, e.g. `type` + `codeFilter` → `ImagingStudy?modality:in=…`.
-
-### 6.3 How outputs are expressed
-
-* **Design time:** `PlanDefinition.action.output.requirement` (a `DataRequirement`) says what resource types or profiles the action produces. `action.definitionCanonical` points to what is performed: an `ActivityDefinition`, or, in R6, an **`OperationDefinition`**.
-* **Run time:** `GuidanceResponse`, which has `status`, `performer`, `outputParameters` (a `Parameters` reference), `result`, `dataRequirement` for data still needed, and in R6 also `inputParameters` and `indicator`. Proposed actions are in `RequestOrchestration`.
-
-### 6.4 Fit for imaging AI and how it connects to this model
-
-| Topic | Clinical Reasoning / CDS Hooks | Imaging AI need | How this IG connects |
-|---|---|---|---|
-| Service description | `PlanDefinition` | Product + data contract | `PlanDefinition.action.definitionCanonical` → `AIServiceOperationDefinition`; `actor.option.typeCanonical` → `AIService` / `CapabilityStatement` |
-| Trigger | Hook = EHR workflow event | Study available / study opened in viewer | No standard imaging hook. The example uses a custom `named-event` `imaging-study-available`; FHIRcast `ImagingStudy-open` is a candidate |
-| Input requirements | `DataRequirement` on **FHIR** resources (prefetch) | DICOM-level attributes (slice thickness, sequence, kVp) | `ImagingStudy` + `codeFilter` covers modality/body site only (R6 `ImagingStudy.series` has no slice thickness). The DICOM-level rules are referenced as `requirement.type = Parameters` + `requirement.profile = AcmeHemorrhageInput` |
-| Rules between inputs | CQL / FHIRPath `action.condition` | CT ⇒ ≤ 5 mm | FHIRPath invariants on the input profile; could also be an `action.condition` expression |
-| Output | Cards / `RequestOrchestration` | DICOM SEG / SR / SC | `action.output.requirement` (`ImagingSelection`, `Observation`) + `Parameters` profile `AcmeHemorrhageOutput` |
-| Transport | HTTPS JSON (CDS Hooks) | DICOM DIMSE / DICOMweb / UPS | `CapabilityStatement.implementation` + `Endpoint` |
-| Execution record | `GuidanceResponse` | Which device processed which study and what it produced | `GuidanceResponse.performer` → `AIServiceDevice`; `inputParameters` / `outputParameters` → instances of the service's input/output profiles |
-
-**Conclusions:**
-
-* `PlanDefinition` is a good **standard bridge**. Without extensions, it links the catalog (`DeviceDefinition`), the deployment (`CapabilityStatement`) and the contract (`OperationDefinition` + `Parameters` profiles).
-* `GuidanceResponse` records **executions**, linking the deployed `Device` to the input and output `Parameters` instances.
-* CDS Hooks itself is aimed at **EHR-workflow, card-returning** services with FHIR prefetch. Imaging AI that returns DICOM objects over DICOM does not fit it directly. A CDS Hooks façade would make sense only for a viewer- or EHR-facing triage notification, with the hemorrhage result returned as a card.
+R5 core defined `CDSHooksServicePlanDefinition` and related profiles. They are **not** in the R6 `6.0.0-snapshot1` core package; the `cqf-cdsHooksEndpoint` extension is now in the FHIR extensions registry. CDS Hooks has no imaging hook (e.g. "study available") and returns cards rather than DICOM objects, so it doesn't fit imaging AI execution. For discovery, the `PlanDefinition` + `DataRequirement` part of the Clinical Reasoning module is what applies.
 
 ---
 
-## 7. Examples
+## 7. Design history
 
-Vendor **Acme Imaging AI** ([operations-examples.fsh](input/fsh/operations-examples.fsh), [clinical-reasoning-examples.fsh](input/fsh/clinical-reasoning-examples.fsh)):
+Earlier iterations, now replaced by the current model:
+
+1. **`DeviceDefinition.property` only.** A flat list: good for simple facts and a shared registry, but it can't express ranges tied to a modality or rules between fields, and has no standard search parameter.
+2. **`CapabilityStatement` + `OperationDefinition` with `Parameters` input/output profiles.** Precise and validatable. However:
+   * `OperationDefinition.inputProfile` must be a profile on **`Parameters`**: its definition says *"a constraint on the parameters resource as a whole"*, and the validator enforces it, so logical models aren't allowed;
+   * discovery needs a known base URL per vendor;
+   * the operation is never invoked through FHIR.
+3. **`PlanDefinition` + `DataRequirement` on clinical resources (current).**
+   * Searchable with standard (`useContext`) and custom (`input-code`, `output-code`) parameters.
+   * Inputs are profiles on `ImagingStudy` / `Patient`, so real data can be validated against them.
+   * DICOM attributes are added as series extensions.
+   * Links to the `DeviceDefinition` catalog via `actor`.
+
+---
+
+## 8. Examples
+
+Vendor **Acme Imaging AI**, in [discovery-examples.fsh](input/fsh/discovery-examples.fsh):
 
 | Example | Type | Content |
 |---|---|---|
-| `AcmeAICapabilityStatement` | CapabilityStatement | Vendor deployment with 2 operations, DIMSE endpoint `ACME_AI` |
-| `AcmeLungNoduleDetection` | OperationDefinition | CT, thorax, slice ≤ 2.5 mm, age ≥ 18 → Segmentation + Comprehensive 3D SR (TID 1500) |
-| `AcmeHemorrhageDetection` | OperationDefinition | CT or MR, head; CT ⇒ ≤ 5 mm; MR ⇒ sequence → Secondary Capture + Comprehensive SR |
-| `AcmeLungNoduleInput/Output`, `AcmeHemorrhageInput/Output` | Parameters profiles | Each service's input/output contract |
-| `ChestCTStudyForLungNodule`, `HeadCTStudyForHemorrhage` | Parameters | Study descriptions that satisfy each service's requirements |
-| `AcmeHemorrhageAIService` | DeviceDefinition (`AIService`) | Catalog entry; `guideline.relatedArtifact` → `AcmeHemorrhageDetection` |
-| `AcmeHemorrhageDeviceAtHospital` | Device (`AIServiceDevice`) | Deployed instance → `AcmeAIDimseEndpoint` |
-| `AcmeHemorrhageDecisionSupport` | PlanDefinition | Trigger, input/output `DataRequirement`s, actor, `definitionCanonical` → OperationDefinition |
-| `HemorrhageGuidanceResponse` + `HemorrhageResultObjects` | GuidanceResponse + Parameters | One run: performer device, input study, output objects, indicator `warning` |
+| `AcmeLungNoduleDetection` | PlanDefinition | CT, thorax, series ≤ 2.5 mm, adult → Segmentation + TID 1500 SR |
+| `AcmeHemorrhageDetection` | PlanDefinition | Head CT ≤ 5 mm **or** head MR with sequence, adult → Secondary Capture + Comprehensive SR |
+| `AcmeLungNoduleImagingStudy`, `AcmeHemorrhageImagingStudy` | ImagingStudy profiles | Input rules (`acme-lung-1`, `acme-ich-1`) |
+| `AcmeLungNoduleSegmentation`, `AcmeLungNoduleReport`, `AcmeHemorrhageOverlay`, `AcmeHemorrhageReport` | ImagingSelection profiles | Output objects (SOP Class fixed) |
+| `AIServiceAdultPatient` | Patient profile | Age ≥ 18 |
+| `AcmeLungNoduleAIService`, `AcmeHemorrhageAIService` | DeviceDefinition (`AIService`) | Catalog entries |
+| `AcmeHemorrhageDeviceAtHospital` → `AcmeAIDimseEndpoint` | Device → Endpoint | Deployed instance and its DICOM receiver |
+| `ChestCTStudy`, `HeadCTStudy`, `ExampleAdultPatient` | ImagingStudy / Patient | Data that meets the requirements |
 
 ---
 
-## 8. Building and validating
+## 9. Building and validating
 
 ```bash
-# compile FSH
-sushi build .
+sushi build .                                   # FSH -> FHIR JSON
+./_updatePublisher.sh && ./_genonce.sh          # full IG (output/index.html)
 
-# full IG
-./_updatePublisher.sh && ./_genonce.sh
-
-# standalone validation (download validator_cli.jar from
+# standalone validation (validator_cli.jar from
 # https://github.com/hapifhir/org.hl7.fhir.core/releases/latest)
 R=fsh-generated/resources
-java -jar validator_cli.jar -version 6.0.0-snapshot1 \
-  -ig fhir.dicom#2025.3.20250714 -ig $R \
-  $R/OperationDefinition-*.json $R/Parameters-*.json $R/PlanDefinition-*.json
+java -jar validator_cli.jar -version 6.0.0-snapshot1 -ig fhir.dicom#2025.3.20250714 -ig $R $R
 
-# check a service's input profile derives from the base
-java -jar validator_cli.jar -version 6.0.0-snapshot1 -ig $R \
-  $R/StructureDefinition-acme-hemorrhage-input.json \
-  -profile http://example.org/StructureDefinition/ai-service-input-definition
-
-# check whether a study is acceptable for a service
+# is a study suitable for a service?
 java -jar validator_cli.jar -version 6.0.0-snapshot1 -ig fhir.dicom#2025.3.20250714 -ig $R \
-  my-study.json -profile http://example.org/StructureDefinition/acme-hemorrhage-input
+  my-study.json -profile http://example.org/StructureDefinition/acme-hemorrhage-imaging-study
+
+# try the discovery queries on a local HAPI server (R5)
+docker run -d --rm --name hapi -p 8080:8080 -e hapi.fhir.fhir_version=R5 hapiproject/hapi:latest
+# PUT the SearchParameter-*.json first, then PlanDefinition-*, DeviceDefinition-*, ImagingStudy-*, Patient-*
 ```
 
 ---
 
-## 9. Known issues and open points
+## 10. Known issues and open points
 
-* [modality.fsh](input/fsh/modality.fsh) (`AISModality` logical model) produces 7 SUSHI errors because of its indentation. It has been superseded by `AIServiceInputParameters`.
+* The IG Publisher reports 2 errors about the `fhir.dicom` dependency: that package is built on FHIR 4.0.1, and its dependency entry doesn't point at an ImplementationGuide URL.
 * The standalone validator reports *"Example URLs are not allowed"* for `example.org` identifiers and addresses in the examples. This is expected outside the IG Publisher.
-* A required binding is **not** checked against a code fixed in a derived profile. If a service fixes a valid code outside the base value set, validation passes. Add an invariant or a terminology check if this matters.
-* `DeviceDefinition.property` has no standard search parameter. Define a composite `SearchParameter` (type + value) if the registry is queried by property.
-* There is no standard CDS Hooks hook for imaging events (a custom `imaging-study-available` hook or FHIRcast is needed).
-* There is no standard element linking `Device` ↔ `CapabilityStatement`.
-* `PlanDefinition` / `GuidanceResponse` are examples only. Consider profiling them, possibly on CRMI / CPG profiles.
+* `AIService` (`DeviceDefinition.property`) still has mandatory input-property slices that duplicate the `PlanDefinition` requirements. Consider relaxing them to `0..*` and keeping only searchable summary facts.
+* A composite `ImagingStudy` SearchParameter (series modality + slice thickness) is needed for exact series-level search.
+* `_include=PlanDefinition:ai-service` needs an R6 server (canonical `DeviceDefinition.url`).
+* The `AISModality` logical model in [modality.fsh](input/fsh/modality.fsh) is unused and could be removed.

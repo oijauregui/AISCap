@@ -4,105 +4,61 @@
 classDiagram
 	direction LR
 
-	namespace Vendor_and_services {
-		class AIServiceVendorCapabilityStatement {
-			<<CapabilityStatement>>
-			kind = instance
-			publisher 1..1 : vendor name
-			software.name / version 1..1
-			implementation.url 1..1 : runtime base URL
-			implementation.extension[endpoint] 0..*
-			rest.operation 1..*
-		}
-		class AIServiceOperationDefinition {
-			<<OperationDefinition>>
-			version, title, publisher, description 1..1
-			kind = operation, system = true
-			inputProfile 1..1
-			outputProfile 1..1
-			parameter[study] in 1..1
-			parameter[result] out 1..*
+	namespace Service_definition {
+		class AIServicePlanDefinition {
+			<<PlanDefinition>>
+			url, version, title, publisher, description 1..1
+			useContext 1..* focus = modality / anatomy
+			actor.option.typeCanonical 1..1 AIService
+			action.input.requirement 1..* DataRequirement
+			action.output.requirement 1..* DataRequirement
+			aisp-1 modality in useContext
+			aisp-2 ImagingStudy input with modality codes
 		}
 	}
 
-	namespace Data_requirements {
-		class AIServiceInputParameters {
-			<<Parameters profile>>
-			parameter[study] 1..1
-			part[modality] 1..* CID 29
-			part[anatomy] 0..* CID 4
-			part[sliceThickness] 0..1 mm
-			part[sequence] 0..*
-			part[patientAge] 0..1 a
-			part[patientSex] 0..*
-			part[priors] 0..1
+	namespace Input_requirements {
+		class AIServiceImagingStudy {
+			<<ImagingStudy profile>>
+			series 1..*
+			series.modality CID 29 required
+			series.extension[sliceThickness] 0..1 mm
+			series.extension[mrSequence] 0..*
 		}
-		class AIServiceOutputParameters {
-			<<Parameters profile>>
-			parameter[result] 1..*
-			part[objectType] 1..1 SOP Class UID
-			part[template] 0..1
-			part[finding] 0..*
+		class ServiceImagingStudyProfile {
+			<<ImagingStudy profile>>
+			FHIRPath invariant
+			e.g. head series AND CT le 5 mm OR MR with sequence
 		}
-		class VendorInputProfile {
-			<<Parameters profile>>
-			tightened cardinality
-			fixed codes / narrower bindings
-			minValue / maxValue
-			FHIRPath invariants
+		class AIServiceAdultPatient {
+			<<Patient profile>>
+			birthDate 1..1
+			ais-adult age ge 18
 		}
-		class VendorOutputProfile {
-			<<Parameters profile>>
-			allowed objectType codes
-			fixed finding codes
-		}
-		class AIServiceInputDefinition {
-			<<StructureDefinition profile>>
-			ais-input-1
-		}
-		class AIServiceOutputDefinition {
-			<<StructureDefinition profile>>
-			ais-output-1
+	}
+
+	namespace Output_description {
+		class ServiceOutputProfile {
+			<<ImagingSelection profile>>
+			modality e.g. SEG / SR
+			instance.sopClass fixed SOP Class UID
 		}
 	}
 
 	namespace Catalog_and_deployment {
 		class AIService {
 			<<DeviceDefinition>>
+			url, version
 			identifier[AIServiceID] 1..1
 			deviceName, deviceVersion 1..1
 			manufacturer 1..1
 			property 1..* summary facts
-			guideline.relatedArtifact
 		}
 		class AIServiceDevice {
 			<<Device>>
 			definition 1..1 canonical AIService
 			extension[endpoint] 1..*
 		}
-	}
-
-	namespace Clinical_reasoning {
-		class DecisionSupportPlanDefinition {
-			<<PlanDefinition>>
-			type = eca-rule
-			actor.option.typeCanonical
-			action.trigger named-event
-			action.input.requirement DataRequirement
-			action.output.requirement DataRequirement
-			action.definitionCanonical
-		}
-		class GuidanceResponse {
-			<<GuidanceResponse>>
-			moduleCanonical
-			performer Device
-			inputParameters
-			outputParameters
-			indicator
-		}
-	}
-
-	namespace Endpoints {
 		class DICOMDimseEndpoint {
 			<<Endpoint>>
 			identifier[AETitle] 1..1
@@ -114,28 +70,30 @@ classDiagram
 		}
 	}
 
-	AIServiceVendorCapabilityStatement "1" --> "1..*" AIServiceOperationDefinition : rest.operation.definition
-	AIServiceVendorCapabilityStatement --> DICOMDimseEndpoint : endpoint ext
-	AIServiceVendorCapabilityStatement --> DICOMWebEndpoint : endpoint ext
-	AIServiceOperationDefinition --> VendorInputProfile : inputProfile
-	AIServiceOperationDefinition --> VendorOutputProfile : outputProfile
-	AIServiceInputParameters <|-- VendorInputProfile : derives
-	AIServiceOutputParameters <|-- VendorOutputProfile : derives
-	VendorInputProfile ..> AIServiceInputDefinition : validated by
-	VendorOutputProfile ..> AIServiceOutputDefinition : validated by
-	AIService --> AIServiceOperationDefinition : guideline.relatedArtifact
+	namespace Search_parameters {
+		class PlanDefinitionSearch {
+			<<SearchParameter>>
+			input-code token
+			output-code token
+			ai-service reference
+		}
+		class ImagingStudySearch {
+			<<SearchParameter>>
+			slice-thickness quantity
+			mr-sequence token
+		}
+	}
+
+	AIServicePlanDefinition --> AIService : actor.option.typeCanonical
+	AIServicePlanDefinition --> ServiceImagingStudyProfile : input.requirement.profile
+	AIServicePlanDefinition --> AIServiceAdultPatient : input.requirement.profile
+	AIServicePlanDefinition --> ServiceOutputProfile : output.requirement.profile
+	AIServiceImagingStudy <|-- ServiceImagingStudyProfile : derives
 	AIServiceDevice --> AIService : definition
 	AIServiceDevice --> DICOMDimseEndpoint : endpoint ext
 	AIServiceDevice --> DICOMWebEndpoint : endpoint ext
-	DecisionSupportPlanDefinition --> AIServiceOperationDefinition : action.definitionCanonical
-	DecisionSupportPlanDefinition --> AIService : actor.option.typeCanonical
-	DecisionSupportPlanDefinition --> AIServiceVendorCapabilityStatement : actor.option.typeCanonical
-	DecisionSupportPlanDefinition ..> VendorInputProfile : input.requirement.profile
-	DecisionSupportPlanDefinition ..> VendorOutputProfile : output.requirement.profile
-	GuidanceResponse --> DecisionSupportPlanDefinition : moduleCanonical
-	GuidanceResponse --> AIServiceDevice : performer
-	GuidanceResponse ..> VendorInputProfile : inputParameters conforms to
-	GuidanceResponse ..> VendorOutputProfile : outputParameters conforms to
+	PlanDefinitionSearch ..> AIServicePlanDefinition : searches
+	ImagingStudySearch ..> AIServiceImagingStudy : searches
 ```
 
 ### Device catalog model
@@ -283,66 +241,20 @@ The `AIService` property slices constrain input values as follows:
 
 `DICOMWebEndpoint` uses the standard FHIR Endpoint Connection Type codes for QIDO-RS, WADO-RS, STOW-RS, and WADO-URI. DICOMweb payload media types are carried in `Endpoint.payload.mimeType`; MIME types and administrative gender reuse their standard FHIR ValueSets. Patient age and prior-study requirements remain a UCUM `Quantity` and boolean, respectively, so they do not need ValueSets.
 
-### Vendor capabilities and AI service operations
+### AI service discovery
 
-An AI vendor deployment is described by an `AIServiceVendorCapabilityStatement`. Each AI service it offers is an `AIServiceOperationDefinition` referenced from `CapabilityStatement.rest.operation.definition`. The operation is executed over DICOM (DIMSE, DICOMweb, or UPS); the FHIR resources only describe the contract.
+Each AI service is an `AIServicePlanDefinition`:
 
-```mermaid
-classDiagram
-	class AIServiceVendorCapabilityStatement {
-		profile of CapabilityStatement
-		kind = instance
-		publisher 1..1 vendor
-		software.name / version 1..1
-		implementation.url 1..1 runtime base URL
-		implementation endpoint extension 0..*
-		rest.operation 1..*
-	}
-	class AIServiceOperationDefinition {
-		profile of OperationDefinition
-		version, title, publisher, description 1..1
-		inputProfile 1..1
-		outputProfile 1..1
-		parameter[study] in
-		parameter[result] out
-	}
-	class AIServiceInputParameters {
-		profile of Parameters
-		parameter[study].part modality 1..*
-		anatomy, sliceThickness, sequence
-		patientAge, patientSex, priors 0..
-	}
-	class AIServiceOutputParameters {
-		profile of Parameters
-		parameter[result].part objectType 1..1
-		template, finding 0..
-	}
-	class VendorInputProfile {
-		profile of AIServiceInputParameters
-		tightened cardinalities, fixed codes,
-		min/max values, FHIRPath invariants
-	}
-	class VendorOutputProfile {
-		profile of AIServiceOutputParameters
-	}
-	AIServiceVendorCapabilityStatement "1" --> "1..*" AIServiceOperationDefinition : rest.operation.definition
-	AIServiceVendorCapabilityStatement ..> DICOMDimseEndpoint : AIServiceEndpointReference
-	AIServiceOperationDefinition --> VendorInputProfile : inputProfile
-	AIServiceOperationDefinition --> VendorOutputProfile : outputProfile
-	AIServiceInputParameters <|-- VendorInputProfile
-	AIServiceOutputParameters <|-- VendorOutputProfile
-```
+* `useContext` (code `focus`) lists accepted modalities and anatomy, searchable with the standard `context-type-value` / `context` parameters.
+* `actor.option.typeCanonical` points to the `AIService` DeviceDefinition (catalog entry).
+* `action.input.requirement` is a `DataRequirement` on `ImagingStudy` (profile derived from `AIServiceImagingStudy`, plus `codeFilter` on `series.modality` / `series.bodySite.concept` and `valueFilter` on `slice-thickness`) and optionally on `Patient`.
+* `action.output.requirement` is a `DataRequirement` on `ImagingSelection` profiles that fix the produced DICOM SOP Class, with a `codeFilter` on `modality` (SEG, SR).
 
-Rules:
+DICOM acquisition attributes are carried as `ImagingStudy.series` extensions (`ai-service-slice-thickness`, `ai-service-mr-sequence`). Conditional rules (e.g. *CT ⇒ slice thickness ≤ 5 mm*) are FHIRPath invariants on the service's ImagingStudy profile, written as "the study has at least one series that …".
 
-* The base input profile defines the data elements a service can constrain. `modality` is mandatory for all services; the others are optional and each service tightens only those that apply (cardinality, fixed codes, narrower bindings, `minValue`/`maxValue`).
-* Conditional rules between elements are expressed as FHIRPath invariants on `parameter[study]` of the vendor input profile, e.g. `acme-ich-1`: *if modality is CT, slice thickness SHALL be present and ≤ 5 mm*.
-* A vendor input/output profile SHALL derive directly from `AIServiceInputParameters` / `AIServiceOutputParameters`. This is checked by validating the vendor StructureDefinition against `AIServiceInputDefinition` / `AIServiceOutputDefinition` (invariants `ais-input-1`, `ais-output-1`); the FHIR validator does not follow the `inputProfile` canonical to check this itself.
-* A consumer can check whether a study is suitable for a service by building a `Parameters` instance from the DICOM header values and validating it against the service's `inputProfile` (see the `ChestCTStudyForLungNodule` and `HeadCTStudyForHemorrhage` examples).
+Custom SearchParameters: `PlanDefinition` `input-code`, `output-code`, `ai-service`; `ImagingStudy` `slice-thickness`, `mr-sequence`.
 
-The example vendor `AcmeAICapabilityStatement` offers two services:
-
-| Service | Input | Output |
+| Example service | Input | Output |
 | --- | --- | --- |
-| `AcmeLungNoduleDetection` | CT, thorax, slice thickness ≤ 2.5 mm, age ≥ 18 | Segmentation + Comprehensive 3D SR (TID 1500) |
-| `AcmeHemorrhageDetection` | CT or MR, head; CT ⇒ slice thickness ≤ 5 mm; MR ⇒ sequence required | Secondary Capture + Comprehensive SR |
+| `AcmeLungNoduleDetection` | CT thorax series ≤ 2.5 mm; adult | Segmentation + TID 1500 SR |
+| `AcmeHemorrhageDetection` | Head CT ≤ 5 mm or head MR with sequence; adult | Secondary Capture + Comprehensive SR |
