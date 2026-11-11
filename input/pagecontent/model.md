@@ -1,5 +1,121 @@
 # Model Overview
 
+## Overall model
+
+```mermaid
+classDiagram
+	direction LR
+
+	namespace Vendor_and_services {
+		class AIServiceVendorCapabilityStatement {
+			<<CapabilityStatement>>
+			kind = instance
+			publisher 1..1 : vendor name
+			software.name 1..1
+			software.version 1..1
+			implementation.url 1..1 : runtime base URL
+			implementation.extension[endpoint] 0..*
+			rest.mode = server
+			rest.operation 1..*
+		}
+		class AIServiceOperationDefinition {
+			<<OperationDefinition>>
+			version, title, publisher, description 1..1
+			kind = operation
+			system = true
+			inputProfile 1..1
+			outputProfile 1..1
+			parameter[study] use=in 1..1
+			parameter[result] use=out 1..*
+		}
+	}
+
+	namespace Data_requirements {
+		class AIServiceInputParameters {
+			<<Parameters profile>>
+			parameter[study] 1..1
+			part[modality] 1..* CodeableConcept CID 29
+			part[anatomy] 0..* CodeableConcept CID 4
+			part[sliceThickness] 0..1 Quantity mm
+			part[sequence] 0..* CodeableConcept
+			part[patientAge] 0..1 Quantity a
+			part[patientSex] 0..* code
+			part[priors] 0..1 boolean
+		}
+		class AIServiceOutputParameters {
+			<<Parameters profile>>
+			parameter[result] 1..*
+			part[objectType] 1..1 Coding SOP Class UID
+			part[template] 0..1 string
+			part[finding] 0..* CodeableConcept
+		}
+		class VendorInputProfile {
+			<<Parameters profile>>
+			tightened cardinality
+			fixed codes / narrower bindings
+			minValue / maxValue
+			FHIRPath invariants
+		}
+		class VendorOutputProfile {
+			<<Parameters profile>>
+			allowed objectType codes
+			fixed finding codes
+		}
+		class AIServiceInputDefinition {
+			<<StructureDefinition profile>>
+			ais-input-1 : base = AIServiceInputParameters
+		}
+		class AIServiceOutputDefinition {
+			<<StructureDefinition profile>>
+			ais-output-1 : base = AIServiceOutputParameters
+		}
+	}
+
+	namespace Catalog_and_deployment {
+		class AIService {
+			<<DeviceDefinition>>
+			identifier[AIServiceID] 1..1
+			deviceName, deviceVersion 1..1
+			manufacturer 1..1
+			property 1..* input properties
+		}
+		class AIServiceDevice {
+			<<Device>>
+			definition 1..1 canonical AIService
+			extension[endpoint] 1..*
+		}
+	}
+
+	namespace Endpoints {
+		class DICOMDimseEndpoint {
+			<<Endpoint>>
+			identifier[AETitle] 1..1
+			connectionType = dicom-dimse
+			address + IP / port extensions
+		}
+		class DICOMWebEndpoint {
+			<<Endpoint>>
+			connectionType QIDO / WADO / STOW
+			payload.mimeType 1..*
+		}
+	}
+
+	AIServiceVendorCapabilityStatement "1" --> "1..*" AIServiceOperationDefinition : rest.operation.definition
+	AIServiceVendorCapabilityStatement --> DICOMDimseEndpoint : AIServiceEndpointReference
+	AIServiceVendorCapabilityStatement --> DICOMWebEndpoint : AIServiceEndpointReference
+	AIServiceOperationDefinition --> VendorInputProfile : inputProfile
+	AIServiceOperationDefinition --> VendorOutputProfile : outputProfile
+	AIServiceInputParameters <|-- VendorInputProfile : derives
+	AIServiceOutputParameters <|-- VendorOutputProfile : derives
+	VendorInputProfile ..> AIServiceInputDefinition : validated by
+	VendorOutputProfile ..> AIServiceOutputDefinition : validated by
+	AIServiceDevice --> AIService : definition
+	AIServiceDevice --> DICOMDimseEndpoint : AIServiceEndpointReference
+	AIServiceDevice --> DICOMWebEndpoint : AIServiceEndpointReference
+```
+
+## Device catalog model
+
 ```mermaid
 classDiagram
 	class DeviceDefinition {
