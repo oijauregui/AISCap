@@ -1,6 +1,4 @@
-# Model Overview
-
-## Overall model
+### Overall model
 
 ```mermaid
 classDiagram
@@ -140,7 +138,7 @@ classDiagram
 	GuidanceResponse ..> VendorOutputProfile : outputParameters conforms to
 ```
 
-## Device catalog model
+### Device catalog model
 
 ```mermaid
 classDiagram
@@ -285,7 +283,7 @@ The `AIService` property slices constrain input values as follows:
 
 `DICOMWebEndpoint` uses the standard FHIR Endpoint Connection Type codes for QIDO-RS, WADO-RS, STOW-RS, and WADO-URI. DICOMweb payload media types are carried in `Endpoint.payload.mimeType`; MIME types and administrative gender reuse their standard FHIR ValueSets. Patient age and prior-study requirements remain a UCUM `Quantity` and boolean, respectively, so they do not need ValueSets.
 
-## Vendor capabilities and AI service operations
+### Vendor capabilities and AI service operations
 
 An AI vendor deployment is described by an `AIServiceVendorCapabilityStatement`. Each AI service it offers is an `AIServiceOperationDefinition` referenced from `CapabilityStatement.rest.operation.definition`. The operation is executed over DICOM (DIMSE, DICOMweb, or UPS); the FHIR resources only describe the contract.
 

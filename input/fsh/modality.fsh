@@ -2,10 +2,9 @@ Logical: AISModality
 Title: "Input Imaging modality"
 Description: """Imaging modality that is accepted as input for a given AI service"""
 
- * modality ^short = "Imaging modality"
- * modality 0..1 CodeableConcept "Imaging modality used for the investigation."
-   * ^binding.description = "dicom-cid-33-Modality"
-   * ^binding.strength = #preferred
+* modality 0..1 CodeableConcept "Imaging modality used for the investigation."
+* modality ^short = "Imaging modality"
+* modality from http://dicom.nema.org/medical/dicom/current/output/chtml/part16/sect_CID_33.html (preferred)
 //   * status
 //     * ^short = "Status of the report"
 //     * ^definition = "Status of the report"
