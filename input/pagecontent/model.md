@@ -13,7 +13,10 @@ classDiagram
 			action.input.requirement 1..* DataRequirement
 			action.output.requirement 1..* DataRequirement
 			aisp-1 modality in useContext
+			action.trigger named-event imaging-study-available
+			library 1..1 contained prefetch Library
 			aisp-2 ImagingStudy input with modality codes
+			aisp-3 library resolves to contained Library
 		}
 	}
 

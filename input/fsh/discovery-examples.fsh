@@ -158,17 +158,21 @@ Usage: #example
 * title = "Acme Lung Nodule Detection"
 * status = #active
 * publisher = "Acme Imaging AI"
-* description = "Detects and segments pulmonary nodules on chest CT (slice thickness ≤ 2.5 mm, adults). Produces a DICOM Segmentation and a TID 1500 SR."
+* description = "Detects and segments pulmonary nodules on chest CT (slice thickness up to 2.5 mm, adults). Produces a DICOM Segmentation and a TID 1500 SR."
 * useContext[+].code = $UsageContextType#focus
 * useContext[=].valueCodeableConcept = $DCM#CT "Computed Tomography"
 * useContext[+].code = $UsageContextType#focus
 * useContext[=].valueCodeableConcept = $SCT#816094009 "Thoracic cross-sectional segment of trunk"
+* contained[+] = AcmeLungNodulePrefetch
+* library = "#AcmeLungNodulePrefetch"
 * actor[+].id = "ai-service"
 * actor[=].title = "AI service"
 * actor[=].option[+].type = #device
 * actor[=].option[=].typeCanonical = Canonical(AcmeLungNoduleAIService)
 * action[+].id = "detect-lung-nodules"
 * action[=].title = "Detect and segment lung nodules"
+* action[=].trigger.type = #named-event
+* action[=].trigger.name = "imaging-study-available"
 * action[=].participant[+].actorId = "ai-service"
 * action[=].input[+].title = "Chest CT study"
 * action[=].input[=].requirement.type = #ImagingStudy
@@ -241,19 +245,23 @@ Usage: #example
 * title = "Acme Intracranial Hemorrhage Detection"
 * status = #active
 * publisher = "Acme Imaging AI"
-* description = "Triage of intracranial hemorrhage on head CT (slice thickness ≤ 5 mm) or head MR (sequence stated). Produces a Secondary Capture overlay and a Comprehensive SR."
+* description = "Triage of intracranial hemorrhage on head CT (slice thickness up to 5 mm) or head MR (sequence stated). Produces a Secondary Capture overlay and a Comprehensive SR."
 * useContext[+].code = $UsageContextType#focus
 * useContext[=].valueCodeableConcept = $DCM#CT "Computed Tomography"
 * useContext[+].code = $UsageContextType#focus
 * useContext[=].valueCodeableConcept = $DCM#MR "Magnetic Resonance"
 * useContext[+].code = $UsageContextType#focus
 * useContext[=].valueCodeableConcept = $SCT#69536005 "Head"
+* contained[+] = AcmeHemorrhagePrefetch
+* library = "#AcmeHemorrhagePrefetch"
 * actor[+].id = "ai-service"
 * actor[=].title = "AI service"
 * actor[=].option[+].type = #device
 * actor[=].option[=].typeCanonical = Canonical(AcmeHemorrhageAIService)
 * action[+].id = "detect-hemorrhage"
 * action[=].title = "Detect intracranial hemorrhage"
+* action[=].trigger.type = #named-event
+* action[=].trigger.name = "imaging-study-available"
 * action[=].participant[+].actorId = "ai-service"
 * action[=].input[+].title = "Head CT or MR study"
 * action[=].input[=].requirement.type = #ImagingStudy
@@ -312,3 +320,51 @@ Usage: #example
 * series[=].modality = $DCM#CT "Computed Tomography"
 * series[=].bodySite.concept = $SCT#69536005 "Head"
 * series[=].extension[sliceThickness].valueQuantity = 5 'mm' "mm"
+
+// ============================================================================
+// Contained Libraries carrying the CDS Hooks prefetch data requirements
+// (cqf-fhirQueryPattern gives the exact prefetch query; without it HAPI derives
+// the search parameter from codeFilter.path, e.g. "series-modality", which is wrong)
+// ============================================================================
+
+Alias: $FhirQueryPattern = http://hl7.org/fhir/StructureDefinition/cqf-fhirQueryPattern
+Alias: $LibraryType = http://terminology.hl7.org/CodeSystem/library-type
+
+Instance: AcmeLungNodulePrefetch
+InstanceOf: Library
+Title: "Acme Lung Nodule Detection - prefetch data requirements"
+Usage: #inline
+* status = #active
+* type = $LibraryType#module-definition
+* dataRequirement[+].type = #ImagingStudy
+* dataRequirement[=].profile = Canonical(AcmeLungNoduleImagingStudy)
+* dataRequirement[=].extension[+].url = $FhirQueryPattern
+* dataRequirement[=].extension[=].valueString = "ImagingStudy?patient=Patient/{{context.patientId}}&modality=http://dicom.nema.org/resources/ontology/DCM|CT&body-site=http://snomed.info/sct|816094009"
+* dataRequirement[=].codeFilter[+].path = "series.modality"
+* dataRequirement[=].codeFilter[=].code = $DCM#CT "Computed Tomography"
+* dataRequirement[=].codeFilter[+].path = "series.bodySite.concept"
+* dataRequirement[=].codeFilter[=].code = $SCT#816094009 "Thoracic cross-sectional segment of trunk"
+* dataRequirement[+].type = #Patient
+* dataRequirement[=].profile = Canonical(AIScapAdultPatient)
+* dataRequirement[=].extension[+].url = $FhirQueryPattern
+* dataRequirement[=].extension[=].valueString = "Patient/{{context.patientId}}"
+
+Instance: AcmeHemorrhagePrefetch
+InstanceOf: Library
+Title: "Acme Intracranial Hemorrhage Detection - prefetch data requirements"
+Usage: #inline
+* status = #active
+* type = $LibraryType#module-definition
+* dataRequirement[+].type = #ImagingStudy
+* dataRequirement[=].profile = Canonical(AcmeHemorrhageImagingStudy)
+* dataRequirement[=].extension[+].url = $FhirQueryPattern
+* dataRequirement[=].extension[=].valueString = "ImagingStudy?patient=Patient/{{context.patientId}}&modality=http://dicom.nema.org/resources/ontology/DCM|CT,http://dicom.nema.org/resources/ontology/DCM|MR&body-site=http://snomed.info/sct|69536005"
+* dataRequirement[=].codeFilter[+].path = "series.modality"
+* dataRequirement[=].codeFilter[=].code[+] = $DCM#CT "Computed Tomography"
+* dataRequirement[=].codeFilter[=].code[+] = $DCM#MR "Magnetic Resonance"
+* dataRequirement[=].codeFilter[+].path = "series.bodySite.concept"
+* dataRequirement[=].codeFilter[=].code = $SCT#69536005 "Head"
+* dataRequirement[+].type = #Patient
+* dataRequirement[=].profile = Canonical(AIScapAdultPatient)
+* dataRequirement[=].extension[+].url = $FhirQueryPattern
+* dataRequirement[=].extension[=].valueString = "Patient/{{context.patientId}}"

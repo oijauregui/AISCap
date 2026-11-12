@@ -56,7 +56,10 @@ classDiagram
 			action.input.requirement 1..* DataRequirement
 			action.output.requirement 1..* DataRequirement
 			aisp-1 modality in useContext
+			action.trigger named-event imaging-study-available
+			library 1..1 contained prefetch Library
 			aisp-2 ImagingStudy input with modality codes
+			aisp-3 library resolves to contained Library
 		}
 	}
 
@@ -287,13 +290,41 @@ References: [Clinical Reasoning module](https://hl7.org/fhir/clinicalreasoning-m
 | Clinical Reasoning / CDS Hooks | This IG |
 |---|---|
 | Service = `PlanDefinition` | `AIScapPlanDefinition` |
-| Prefetch = `DataRequirement` | `action.input.requirement` on `ImagingStudy` / `Patient` |
+| Prefetch = `DataRequirement` | `action.input.requirement` on `ImagingStudy` / `Patient`, repeated in a contained `Library` (with `cqf-fhirQueryPattern`) for CDS Hooks prefetch |
 | Output = `action.output` | `action.output.requirement` on `ImagingSelection` profiles |
 | `actor` / `participant` | `actor.option.typeCanonical` → `AIScapDeviceDefinition` DeviceDefinition |
-| Hook / trigger | not used (no runtime) |
+| Hook / trigger | `action.trigger` named-event `imaging-study-available` (custom hook, used for CDS Hooks discovery) |
 | Cards / `GuidanceResponse` | not used (no runtime) |
 
 R5 core defined `CDSHooksServicePlanDefinition` and related profiles. They are **not** in the R6 `6.0.0-snapshot1` core package; the `cqf-cdsHooksEndpoint` extension is now in the FHIR extensions registry. CDS Hooks has no imaging hook (e.g. "study available") and returns cards rather than DICOM objects, so it doesn't fit imaging AI execution. For discovery, the `PlanDefinition` + `DataRequirement` part of the Clinical Reasoning module is what applies.
+
+### 6.1 Publishing on a CDS Hooks discovery endpoint (HAPI)
+
+A HAPI FHIR JPA server with Clinical Reasoning and CDS Hooks enabled publishes every stored PlanDefinition that has a `named-event` trigger on `GET /cds-services`. The conversion comes from [cqframework/clinical-reasoning](https://github.com/cqframework/clinical-reasoning), `CrDiscoveryElement` / `CrDiscoveryService`:
+
+| CDS Hooks discovery | Taken from |
+|---|---|
+| `id` | `PlanDefinition.id` |
+| `title`, `description` | `PlanDefinition.title`, `.description` |
+| `hook` | first `action.trigger` with `type = named-event` → `name` |
+| `prefetch` | `dataRequirement` of the Library referenced by `PlanDefinition.library` (or by `crmi-effectiveDataRequirements`); contained Libraries (`#id`) are supported |
+
+To work with this, `AIScapPlanDefinition` requires:
+* `action.trigger` (`named-event`, `imaging-study-available`);
+* `library` → a contained Library with the `dataRequirement`s (invariant `aisp-3`). HAPI ignores `action.input` for prefetch.
+
+Behaviour found when testing:
+* Without `cqf-fhirQueryPattern`, HAPI turns `codeFilter.path` into a parameter name (`series.modality` → `series-modality`), which is invalid. Each codeFilter also becomes a separate prefetch. The examples therefore set `cqf-fhirQueryPattern` on every data requirement.
+* `valueFilter` (slice thickness) is ignored. Custom parameters are left out of the patterns, because the client's FHIR server may reject unknown parameters.
+* A `Patient` prefetch is always added.
+* The response is ISO-8859-1, so `≤` in titles and descriptions becomes `?`. The examples use plain text.
+
+Tested with `hapiproject/hapi:latest` (`hapi.fhir.fhir_version=R5`, `hapi.fhir.cr.enabled=true`, `hapi.fhir.cdshooks.enabled=true`):
+* both example services are listed with hook `imaging-study-available`;
+* their prefetch queries return the matching example `ImagingStudy` and `Patient`;
+* a PlanDefinition without a trigger is not listed.
+
+See the IG page *CDS Hooks* (`input/pagecontent/cds-hooks.md`) for the full output.
 
 ---
 

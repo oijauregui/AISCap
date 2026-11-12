@@ -58,6 +58,11 @@ Description: "Each action SHALL have an ImagingStudy input requirement that list
 Severity: #error
 Expression: "action.all(input.requirement.where(type = 'ImagingStudy' and codeFilter.where(path = 'series.modality' and code.exists()).exists()).exists())"
 
+Invariant: aisp-3
+Description: "PlanDefinition.library SHALL reference a contained Library that carries the data requirements used for CDS Hooks prefetch."
+Severity: #error
+Expression: "library.exists() and library.all(startsWith('#') and (%resource.contained.ofType(Library).where(dataRequirement.exists()).id contains substring(1)))"
+
 Profile: AIScapPlanDefinition
 Parent: PlanDefinition
 Id: aiscap-plan-definition
@@ -66,8 +71,12 @@ Description: """Discoverable description of an imaging AI service: who provides 
 * `useContext` (focus) carries the accepted modalities and anatomy for simple discovery with standard search parameters.
 * `actor.option.typeCanonical` points to the `AIScapDeviceDefinition` DeviceDefinition (the catalog entry).
 * `action.input.requirement` describes the required data: an `ImagingStudy` (profile derived from `AIScapImagingStudy`) and optionally a `Patient`.
-* `action.output.requirement` describes the produced data, typically `ImagingSelection` profiles fixing the DICOM SOP Class."""
-* obeys aisp-1 and aisp-2
+* `action.output.requirement` describes the produced data, typically `ImagingSelection` profiles fixing the DICOM SOP Class.
+* `action.trigger` (named-event `imaging-study-available`) and a contained `Library` referenced from `library` expose the service through CDS Hooks discovery (`GET /cds-services`): the trigger name becomes the hook and the Library `dataRequirement`s become the prefetch templates."""
+* obeys aisp-1 and aisp-2 and aisp-3
+* contained ^short = "Library with the data requirements used as CDS Hooks prefetch"
+* library 1..1
+* library ^short = "Reference (#id) to the contained prefetch Library"
 * url 1..1
 * version 1..1
 * title 1..1
@@ -82,6 +91,11 @@ Description: """Discoverable description of an imaging AI service: who provides 
 * actor.option.typeCanonical 1..1
 * actor.option.typeCanonical only Canonical(AIScapDeviceDefinition)
 * action 1..*
+* action.trigger 1..1
+* action.trigger ^short = "CDS Hooks hook the service is advertised for"
+* action.trigger.type = #named-event
+* action.trigger.name 1..1
+* action.trigger.name = "imaging-study-available"
 * action.input 1..*
 * action.input.requirement 1..1
 * action.input.requirement.profile 1..*

@@ -81,6 +81,7 @@ menu:
   Home: index.html
   Model: model.html
   Input Conditions: input-conditions.html
+  CDS Hooks: cds-hooks.html
   Artifacts: artifacts.html
 
 # ╭───────────────────────────Less Common Implementation Guide Properties──────────────────────────╮
