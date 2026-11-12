@@ -15,7 +15,7 @@ Usage: #example
 * name = "Acme Imaging AI"
 
 Instance: AcmeLungNoduleAIService
-InstanceOf: AIService
+InstanceOf: AIScapDeviceDefinition
 Title: "Acme Lung Nodule Detection (catalog entry)"
 Description: "Catalog entry of the Acme lung nodule service."
 Usage: #example
@@ -40,7 +40,7 @@ Usage: #example
 * guideline.intendedUse = "Detection and segmentation of pulmonary nodules."
 
 Instance: AcmeHemorrhageAIService
-InstanceOf: AIService
+InstanceOf: AIScapDeviceDefinition
 Title: "Acme Intracranial Hemorrhage Detection (catalog entry)"
 Description: "Catalog entry of the Acme hemorrhage service."
 Usage: #example
@@ -59,13 +59,13 @@ Usage: #example
 * property[acquisition][0].valueCodeableConcept = $DCM#CT "Computed Tomography"
 * property[acquisition][1].valueCodeableConcept = $DCM#MR "Magnetic Resonance"
 * property[anatomy].valueCodeableConcept = $SCT#69536005 "Head"
-* property[preferredSequence].valueCodeableConcept = AIServicePreferredSequence#t2-weighted
+* property[preferredSequence].valueCodeableConcept = AIScapPreferredSequence#t2-weighted
 * property[priors].valueBoolean = false
 * property[patientAge].valueQuantity = 18 'a' "years"
 * property[patientGender].valueCodeableConcept = http://hl7.org/fhir/administrative-gender#unknown
 * guideline.intendedUse = "Triage support for suspected intracranial hemorrhage."
 
-// Deployed instance and its DICOM endpoint (Device.definition -> AIService)
+// Deployed instance and its DICOM endpoint (Device.definition -> AIScapDeviceDefinition)
 
 Instance: AcmeAIDimseEndpoint
 InstanceOf: DICOMDimseEndpoint
@@ -84,7 +84,7 @@ Usage: #example
 * address.extension[port].valuePositiveInt = 104
 
 Instance: AcmeHemorrhageDeviceAtHospital
-InstanceOf: AIServiceDevice
+InstanceOf: AIScapDevice
 Title: "Acme Hemorrhage Detection deployed at Example Hospital"
 Description: "Deployed instance of the Acme hemorrhage service."
 Usage: #example
@@ -101,9 +101,9 @@ Description: "The patient SHALL be at least 18 years old."
 Severity: #error
 Expression: "birthDate <= today() - 18 years"
 
-Profile: AIServiceAdultPatient
+Profile: AIScapAdultPatient
 Parent: Patient
-Id: ai-service-adult-patient
+Id: aiscap-adult-patient
 Title: "Adult Patient (≥ 18 years)"
 Description: "Patient requirement for AI services cleared for adults only."
 * birthDate 1..1
@@ -116,10 +116,10 @@ Description: "Patient requirement for AI services cleared for adults only."
 Invariant: acme-lung-1
 Description: "The study SHALL contain a CT series of the thorax with slice thickness ≤ 2.5 mm."
 Severity: #error
-Expression: "series.where(modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'CT').exists() and bodySite.concept.coding.where(system = 'http://snomed.info/sct' and code = '816094009').exists() and extension('http://example.org/StructureDefinition/ai-service-slice-thickness').value.where(value <= 2.5).exists()).exists()"
+Expression: "series.where(modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'CT').exists() and bodySite.concept.coding.where(system = 'http://snomed.info/sct' and code = '816094009').exists() and extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value.where(value <= 2.5).exists()).exists()"
 
 Profile: AcmeLungNoduleImagingStudy
-Parent: AIServiceImagingStudy
+Parent: AIScapImagingStudy
 Id: acme-lung-nodule-imaging-study
 Title: "Acme Lung Nodule Detection - Input Study"
 Description: "Chest CT study with at least one thorax CT series of slice thickness ≤ 2.5 mm."
@@ -148,7 +148,7 @@ Description: "Comprehensive 3D SR (TID 1500 Measurement Report) with nodule meas
 * instance.sopClass = "urn:oid:1.2.840.10008.5.1.4.1.1.88.34"
 
 Instance: AcmeLungNoduleDetection
-InstanceOf: AIServicePlanDefinition
+InstanceOf: AIScapPlanDefinition
 Title: "Acme Lung Nodule Detection"
 Description: "Detects and segments pulmonary nodules on chest CT."
 Usage: #example
@@ -182,7 +182,7 @@ Usage: #example
 * action[=].input[=].requirement.valueFilter[=].valueQuantity = 2.5 'mm' "mm"
 * action[=].input[+].title = "Adult patient"
 * action[=].input[=].requirement.type = #Patient
-* action[=].input[=].requirement.profile = Canonical(AIServiceAdultPatient)
+* action[=].input[=].requirement.profile = Canonical(AIScapAdultPatient)
 * action[=].output[+].title = "Nodule segmentation"
 * action[=].output[=].requirement.type = #ImagingSelection
 * action[=].output[=].requirement.profile = Canonical(AcmeLungNoduleSegmentation)
@@ -201,10 +201,10 @@ Usage: #example
 Invariant: acme-ich-1
 Description: "The study SHALL contain a head series that is either CT with slice thickness ≤ 5 mm, or MR with at least one sequence stated."
 Severity: #error
-Expression: "series.where(bodySite.concept.coding.where(system = 'http://snomed.info/sct' and code = '69536005').exists() and ((modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'CT').exists() and extension('http://example.org/StructureDefinition/ai-service-slice-thickness').value.where(value <= 5).exists()) or (modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'MR').exists() and extension('http://example.org/StructureDefinition/ai-service-mr-sequence').exists()))).exists()"
+Expression: "series.where(bodySite.concept.coding.where(system = 'http://snomed.info/sct' and code = '69536005').exists() and ((modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'CT').exists() and extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value.where(value <= 5).exists()) or (modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'MR').exists() and extension('http://example.org/StructureDefinition/aiscap-mr-sequence').exists()))).exists()"
 
 Profile: AcmeHemorrhageImagingStudy
-Parent: AIServiceImagingStudy
+Parent: AIScapImagingStudy
 Id: acme-hemorrhage-imaging-study
 Title: "Acme Intracranial Hemorrhage Detection - Input Study"
 Description: "Head CT (slice thickness ≤ 5 mm) or head MR (sequence stated)."
@@ -231,7 +231,7 @@ Description: "Comprehensive SR with the triage result."
 * instance.sopClass = "urn:oid:1.2.840.10008.5.1.4.1.1.88.33"
 
 Instance: AcmeHemorrhageDetection
-InstanceOf: AIServicePlanDefinition
+InstanceOf: AIScapPlanDefinition
 Title: "Acme Intracranial Hemorrhage Detection"
 Description: "Triage of intracranial hemorrhage on head CT or brain MR."
 Usage: #example
@@ -265,7 +265,7 @@ Usage: #example
 * action[=].input[=].requirement.codeFilter[=].code = $SCT#69536005 "Head"
 * action[=].input[+].title = "Adult patient"
 * action[=].input[=].requirement.type = #Patient
-* action[=].input[=].requirement.profile = Canonical(AIServiceAdultPatient)
+* action[=].input[=].requirement.profile = Canonical(AIScapAdultPatient)
 * action[=].output[+].title = "Hemorrhage overlay (Secondary Capture)"
 * action[=].output[=].requirement.type = #ImagingSelection
 * action[=].output[=].requirement.profile = Canonical(AcmeHemorrhageOverlay)
@@ -280,7 +280,7 @@ Usage: #example
 // ============================================================================
 
 Instance: ExampleAdultPatient
-InstanceOf: AIServiceAdultPatient
+InstanceOf: AIScapAdultPatient
 Title: "Example adult patient"
 Usage: #example
 * name.family = "Doe"

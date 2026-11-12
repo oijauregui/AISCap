@@ -27,9 +27,9 @@ flowchart LR
 ```
 series.where(bodySite.concept.coding.where(system = 'http://snomed.info/sct' and code = '69536005').exists()
   and ((modality.coding.where(code = 'CT').exists()
-        and extension('http://example.org/StructureDefinition/ai-service-slice-thickness').value.where(value <= 5).exists())
+        and extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value.where(value <= 5).exists())
     or (modality.coding.where(code = 'MR').exists()
-        and extension('http://example.org/StructureDefinition/ai-service-mr-sequence').exists()))).exists()
+        and extension('http://example.org/StructureDefinition/aiscap-mr-sequence').exists()))).exists()
 ```
 
 ### What PlanDefinition offers out of the box

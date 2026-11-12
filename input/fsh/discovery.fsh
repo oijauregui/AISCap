@@ -7,8 +7,8 @@ Alias: $DICOMCID29VS = http://dicom.nema.org/medical/dicom/current/output/chtml/
 // ImagingStudy series extensions for DICOM acquisition attributes
 // ============================================================================
 
-Extension: AIServiceSliceThickness
-Id: ai-service-slice-thickness
+Extension: AIScapSliceThickness
+Id: aiscap-slice-thickness
 Title: "Series Slice Thickness"
 Description: "Nominal slice thickness of the images in the series, in mm (DICOM Slice Thickness (0018,0050))."
 Context: ImagingStudy.series
@@ -20,29 +20,29 @@ Context: ImagingStudy.series
 * valueQuantity.code 1..1
 * valueQuantity.code = #mm
 
-Extension: AIServiceMRSequence
-Id: ai-service-mr-sequence
+Extension: AIScapMRSequence
+Id: aiscap-mr-sequence
 Title: "Series MR Sequence"
 Description: "MR sequence / weighting of the series (derived from DICOM Sequence Name (0018,0024), Scanning Sequence (0018,0020) and related attributes)."
 Context: ImagingStudy.series
 * value[x] 1..1
 * value[x] only CodeableConcept
-* valueCodeableConcept from AIServicePreferredSequenceVS (extensible)
+* valueCodeableConcept from AIScapPreferredSequenceVS (extensible)
 
 // ============================================================================
 // Base input profile: imaging study as seen by AI services
 // ============================================================================
 
-Profile: AIServiceImagingStudy
+Profile: AIScapImagingStudy
 Parent: ImagingStudy
-Id: ai-service-imaging-study
+Id: aiscap-imaging-study
 Title: "AI Service Imaging Study"
 Description: "Imaging study carrying the DICOM acquisition attributes that AI services use to state their input requirements. Each AI service derives its own input profile from this one and adds its rules as invariants."
 * series 1..*
 * series.modality from $DICOMCID29VS (required)
 * series.extension contains
-    AIServiceSliceThickness named sliceThickness 0..1 and
-    AIServiceMRSequence named mrSequence 0..*
+    AIScapSliceThickness named sliceThickness 0..1 and
+    AIScapMRSequence named mrSequence 0..*
 
 // ============================================================================
 // AI service definition (discovery)
@@ -58,14 +58,14 @@ Description: "Each action SHALL have an ImagingStudy input requirement that list
 Severity: #error
 Expression: "action.all(input.requirement.where(type = 'ImagingStudy' and codeFilter.where(path = 'series.modality' and code.exists()).exists()).exists())"
 
-Profile: AIServicePlanDefinition
+Profile: AIScapPlanDefinition
 Parent: PlanDefinition
-Id: ai-service-plan-definition
+Id: aiscap-plan-definition
 Title: "AI Service Definition"
 Description: """Discoverable description of an imaging AI service: who provides it, which data it needs, and what it produces.
 * `useContext` (focus) carries the accepted modalities and anatomy for simple discovery with standard search parameters.
-* `actor.option.typeCanonical` points to the `AIService` DeviceDefinition (the catalog entry).
-* `action.input.requirement` describes the required data: an `ImagingStudy` (profile derived from `AIServiceImagingStudy`) and optionally a `Patient`.
+* `actor.option.typeCanonical` points to the `AIScapDeviceDefinition` DeviceDefinition (the catalog entry).
+* `action.input.requirement` describes the required data: an `ImagingStudy` (profile derived from `AIScapImagingStudy`) and optionally a `Patient`.
 * `action.output.requirement` describes the produced data, typically `ImagingSelection` profiles fixing the DICOM SOP Class."""
 * obeys aisp-1 and aisp-2
 * url 1..1
@@ -80,7 +80,7 @@ Description: """Discoverable description of an imaging AI service: who provides 
 * actor.option 1..*
 * actor.option.type = #device
 * actor.option.typeCanonical 1..1
-* actor.option.typeCanonical only Canonical(AIService)
+* actor.option.typeCanonical only Canonical(AIScapDeviceDefinition)
 * action 1..*
 * action.input 1..*
 * action.input.requirement 1..1
@@ -93,14 +93,14 @@ Description: """Discoverable description of an imaging AI service: who provides 
 // Search parameters for discovery
 // ============================================================================
 
-Instance: AIServiceInputCode
+Instance: AIScapInputCode
 InstanceOf: SearchParameter
 Title: "AI Service input code"
 Description: "Searches AI service definitions by codes in their input data requirements (e.g. accepted modality, anatomy)."
 Usage: #definition
-* id = "ai-service-input-code"
-* url = "http://example.org/SearchParameter/ai-service-input-code"
-* name = "AIServiceInputCode"
+* id = "aiscap-input-code"
+* url = "http://example.org/SearchParameter/aiscap-input-code"
+* name = "AIScapInputCode"
 * status = #active
 * description = "Codes in PlanDefinition.action.input.requirement.codeFilter.code (e.g. DCM|CT)."
 * code = #input-code
@@ -109,14 +109,14 @@ Usage: #definition
 * expression = "PlanDefinition.action.input.requirement.codeFilter.code"
 * processingMode = #normal
 
-Instance: AIServiceOutputCode
+Instance: AIScapOutputCode
 InstanceOf: SearchParameter
 Title: "AI Service output code"
 Description: "Searches AI service definitions by codes in their output data requirements (e.g. produced object modality SEG, SR)."
 Usage: #definition
-* id = "ai-service-output-code"
-* url = "http://example.org/SearchParameter/ai-service-output-code"
-* name = "AIServiceOutputCode"
+* id = "aiscap-output-code"
+* url = "http://example.org/SearchParameter/aiscap-output-code"
+* name = "AIScapOutputCode"
 * status = #active
 * description = "Codes in PlanDefinition.action.output.requirement.codeFilter.code (e.g. DCM|SEG)."
 * code = #output-code
@@ -125,17 +125,17 @@ Usage: #definition
 * expression = "PlanDefinition.action.output.requirement.codeFilter.code"
 * processingMode = #normal
 
-Instance: AIServiceCatalogEntry
+Instance: AIScapCatalogEntry
 InstanceOf: SearchParameter
 Title: "AI Service catalog entry"
-Description: "The AIService DeviceDefinition of an AI service definition. Enables _include=PlanDefinition:ai-service."
+Description: "The AIScapDeviceDefinition DeviceDefinition of an AI service definition. Enables _include=PlanDefinition:device-definition."
 Usage: #definition
-* id = "ai-service-catalog-entry"
-* url = "http://example.org/SearchParameter/ai-service-catalog-entry"
-* name = "AIServiceCatalogEntry"
+* id = "aiscap-catalog-entry"
+* url = "http://example.org/SearchParameter/aiscap-catalog-entry"
+* name = "AIScapCatalogEntry"
 * status = #active
 * description = "PlanDefinition.actor.option.typeCanonical (DeviceDefinition)."
-* code = #ai-service
+* code = #device-definition
 * base = #PlanDefinition
 * type = #reference
 * target = #DeviceDefinition
@@ -155,7 +155,7 @@ Usage: #definition
 * code = #slice-thickness
 * base = #ImagingStudy
 * type = #quantity
-* expression = "ImagingStudy.series.extension('http://example.org/StructureDefinition/ai-service-slice-thickness').value"
+* expression = "ImagingStudy.series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value"
 * processingMode = #normal
 
 Instance: ImagingStudyMRSequence
@@ -171,5 +171,5 @@ Usage: #definition
 * code = #mr-sequence
 * base = #ImagingStudy
 * type = #token
-* expression = "ImagingStudy.series.extension('http://example.org/StructureDefinition/ai-service-mr-sequence').value"
+* expression = "ImagingStudy.series.extension('http://example.org/StructureDefinition/aiscap-mr-sequence').value"
 * processingMode = #normal

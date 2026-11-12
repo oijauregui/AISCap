@@ -5,11 +5,11 @@ classDiagram
 	direction LR
 
 	namespace Service_definition {
-		class AIServicePlanDefinition {
+		class AIScapPlanDefinition {
 			<<PlanDefinition>>
 			url, version, title, publisher, description 1..1
 			useContext 1..* focus = modality / anatomy
-			actor.option.typeCanonical 1..1 AIService
+			actor.option.typeCanonical 1..1 AIScapDeviceDefinition
 			action.input.requirement 1..* DataRequirement
 			action.output.requirement 1..* DataRequirement
 			aisp-1 modality in useContext
@@ -18,19 +18,19 @@ classDiagram
 	}
 
 	namespace Input_requirements {
-		class AIServiceImagingStudy {
+		class AIScapImagingStudy {
 			<<ImagingStudy profile>>
 			series 1..*
 			series.modality CID 29 required
 			series.extension[sliceThickness] 0..1 mm
 			series.extension[mrSequence] 0..*
 		}
-		class ServiceImagingStudyProfile {
+		class VendorImagingStudy {
 			<<ImagingStudy profile>>
 			FHIRPath invariant
 			e.g. head series AND CT le 5 mm OR MR with sequence
 		}
-		class AIServiceAdultPatient {
+		class AIScapAdultPatient {
 			<<Patient profile>>
 			birthDate 1..1
 			ais-adult age ge 18
@@ -38,7 +38,7 @@ classDiagram
 	}
 
 	namespace Output_description {
-		class ServiceOutputProfile {
+		class VendorOutputProfile {
 			<<ImagingSelection profile>>
 			modality e.g. SEG / SR
 			instance.sopClass fixed SOP Class UID
@@ -46,7 +46,7 @@ classDiagram
 	}
 
 	namespace Catalog_and_deployment {
-		class AIService {
+		class AIScapDeviceDefinition {
 			<<DeviceDefinition>>
 			url, version
 			identifier[AIServiceID] 1..1
@@ -54,9 +54,9 @@ classDiagram
 			manufacturer 1..1
 			property 1..* summary facts
 		}
-		class AIServiceDevice {
+		class AIScapDevice {
 			<<Device>>
-			definition 1..1 canonical AIService
+			definition 1..1 canonical AIScapDeviceDefinition
 			extension[endpoint] 1..*
 		}
 		class DICOMDimseEndpoint {
@@ -75,7 +75,7 @@ classDiagram
 			<<SearchParameter>>
 			input-code token
 			output-code token
-			ai-service reference
+			device-definition reference
 		}
 		class ImagingStudySearch {
 			<<SearchParameter>>
@@ -84,16 +84,16 @@ classDiagram
 		}
 	}
 
-	AIServicePlanDefinition --> AIService : actor.option.typeCanonical
-	AIServicePlanDefinition --> ServiceImagingStudyProfile : input.requirement.profile
-	AIServicePlanDefinition --> AIServiceAdultPatient : input.requirement.profile
-	AIServicePlanDefinition --> ServiceOutputProfile : output.requirement.profile
-	AIServiceImagingStudy <|-- ServiceImagingStudyProfile : derives
-	AIServiceDevice --> AIService : definition
-	AIServiceDevice --> DICOMDimseEndpoint : endpoint ext
-	AIServiceDevice --> DICOMWebEndpoint : endpoint ext
-	PlanDefinitionSearch ..> AIServicePlanDefinition : searches
-	ImagingStudySearch ..> AIServiceImagingStudy : searches
+	AIScapPlanDefinition --> AIScapDeviceDefinition : actor.option.typeCanonical
+	AIScapPlanDefinition --> VendorImagingStudy : input.requirement.profile
+	AIScapPlanDefinition --> AIScapAdultPatient : input.requirement.profile
+	AIScapPlanDefinition --> VendorOutputProfile : output.requirement.profile
+	AIScapImagingStudy <|-- VendorImagingStudy : derives
+	AIScapDevice --> AIScapDeviceDefinition : definition
+	AIScapDevice --> DICOMDimseEndpoint : endpoint ext
+	AIScapDevice --> DICOMWebEndpoint : endpoint ext
+	PlanDefinitionSearch ..> AIScapPlanDefinition : searches
+	ImagingStudySearch ..> AIScapImagingStudy : searches
 ```
 
 ### Device catalog model
@@ -103,7 +103,7 @@ classDiagram
 	class DeviceDefinition {
 		FHIR resource
 	}
-	class AIService {
+	class AIScapDeviceDefinition {
 		profile of DeviceDefinition
 		identifier 1..*
 		deviceVersion 1..1
@@ -112,15 +112,15 @@ classDiagram
 		manufacturer 1..1
 		property 1..*
 	}
-	DeviceDefinition <|-- AIService
+	DeviceDefinition <|-- AIScapDeviceDefinition
 
 	class DeviceDefinitionProperty {
 		type CodeableConcept
 		value[x] typed by property slice
 	}
-	AIService "1" *-- "1..*" DeviceDefinitionProperty : property
+	AIScapDeviceDefinition "1" *-- "1..*" DeviceDefinitionProperty : property
 
-	class AIServiceInputProperty {
+	class AIScapInputProperty {
 		input-format
 		acquisition
 		anatomy
@@ -129,32 +129,32 @@ classDiagram
 		patient-age
 		patient-gender
 	}
-	DeviceDefinitionProperty ..> AIServiceInputProperty : type code
+	DeviceDefinitionProperty ..> AIScapInputProperty : type code
 
-	class AIServicePropertyValueSets {
+	class AIScapPropertyValueSets {
 		acquisition DICOM CID 29
 		anatomy DICOM CID 4
 		preferred sequence local extensible set
 		input format FHIR MIME types
 		patient gender FHIR administrative gender
 	}
-	AIService ..> AIServicePropertyValueSets : property value bindings
+	AIScapDeviceDefinition ..> AIScapPropertyValueSets : property value bindings
 
 	class Device {
 		FHIR resource
 	}
-	class AIServiceDevice {
+	class AIScapDevice {
 		profile of Device
-		definition 1..1 canonical AIService
+		definition 1..1 canonical AIScapDeviceDefinition
 		endpoint reference extension 1..*
 	}
-	Device <|-- AIServiceDevice
+	Device <|-- AIScapDevice
 
-	class AIServiceEndpointReference {
+	class AIScapEndpointReference {
 		Extension on Device
 		value Reference DICOMDimseEndpoint or DICOMWebEndpoint
 	}
-	AIServiceDevice "1" *-- "1..*" AIServiceEndpointReference : endpoint references
+	AIScapDevice "1" *-- "1..*" AIScapEndpointReference : endpoint references
 
 	class Endpoint {
 		FHIR resource
@@ -178,7 +178,7 @@ classDiagram
 	}
 	Endpoint <|-- DICOMWebEndpoint
 
-	AIServiceDevice "1" --> "1" AIService : Device.definition
+	AIScapDevice "1" --> "1" AIScapDeviceDefinition : Device.definition
 
 	class DICOMEndpointConnectionType {
 		dicom-dimse
@@ -225,7 +225,7 @@ classDiagram
 	PACSArchiveDICOMWebEndpoint ..> DICOMWebEndpoint : InstanceOf
 ```
 
-The `AIService` property slices constrain input values as follows:
+The `AIScapDeviceDefinition` property slices constrain input values as follows:
 
 | Property | Value type | Constraint |
 | --- | --- | --- |
@@ -237,22 +237,22 @@ The `AIService` property slices constrain input values as follows:
 | Patient age | `Quantity` | UCUM years (`a`) |
 | Patient gender | `CodeableConcept` | Required administrative-gender code |
 
-`Device` has no native Endpoint reference in the selected FHIR R6 snapshot, so `AIServiceDevice` uses the `AIServiceEndpointReference` extension to reference either endpoint profile. `Device.definition` is constrained to the `AIService` DeviceDefinition profile.
+`Device` has no native Endpoint reference in the selected FHIR R6 snapshot, so `AIScapDevice` uses the `AIScapEndpointReference` extension to reference either endpoint profile. `Device.definition` is constrained to the `AIScapDeviceDefinition` DeviceDefinition profile.
 
 `DICOMWebEndpoint` uses the standard FHIR Endpoint Connection Type codes for QIDO-RS, WADO-RS, STOW-RS, and WADO-URI. DICOMweb payload media types are carried in `Endpoint.payload.mimeType`; MIME types and administrative gender reuse their standard FHIR ValueSets. Patient age and prior-study requirements remain a UCUM `Quantity` and boolean, respectively, so they do not need ValueSets.
 
 ### AI service discovery
 
-Each AI service is an `AIServicePlanDefinition`:
+Each AI service is an `AIScapPlanDefinition`:
 
 * `useContext` (code `focus`) lists accepted modalities and anatomy, searchable with the standard `context-type-value` / `context` parameters.
-* `actor.option.typeCanonical` points to the `AIService` DeviceDefinition (catalog entry).
-* `action.input.requirement` is a `DataRequirement` on `ImagingStudy` (profile derived from `AIServiceImagingStudy`, plus `codeFilter` on `series.modality` / `series.bodySite.concept` and `valueFilter` on `slice-thickness`) and optionally on `Patient`.
+* `actor.option.typeCanonical` points to the `AIScapDeviceDefinition` DeviceDefinition (catalog entry).
+* `action.input.requirement` is a `DataRequirement` on `ImagingStudy` (profile derived from `AIScapImagingStudy`, plus `codeFilter` on `series.modality` / `series.bodySite.concept` and `valueFilter` on `slice-thickness`) and optionally on `Patient`.
 * `action.output.requirement` is a `DataRequirement` on `ImagingSelection` profiles that fix the produced DICOM SOP Class, with a `codeFilter` on `modality` (SEG, SR).
 
-DICOM acquisition attributes are carried as `ImagingStudy.series` extensions (`ai-service-slice-thickness`, `ai-service-mr-sequence`). Conditional rules (e.g. *CT ⇒ slice thickness ≤ 5 mm*) are FHIRPath invariants on the service's ImagingStudy profile, written as "the study has at least one series that …".
+DICOM acquisition attributes are carried as `ImagingStudy.series` extensions (`aiscap-slice-thickness`, `aiscap-mr-sequence`). Conditional rules (e.g. *CT ⇒ slice thickness ≤ 5 mm*) are FHIRPath invariants on the service's ImagingStudy profile, written as "the study has at least one series that …".
 
-Custom SearchParameters: `PlanDefinition` `input-code`, `output-code`, `ai-service`; `ImagingStudy` `slice-thickness`, `mr-sequence`.
+Custom SearchParameters: `PlanDefinition` `input-code`, `output-code`, `device-definition`; `ImagingStudy` `slice-thickness`, `mr-sequence`.
 
 | Example service | Input | Output |
 | --- | --- | --- |

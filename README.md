@@ -30,7 +30,7 @@ FHIR R6 (`6.0.0-snapshot1`) Implementation Guide, authored in FSH, for **discove
 Each AI service is a **`PlanDefinition`** (the Clinical Reasoning "knowledge artifact" resource) stored in a shared FHIR server:
 
 * **`useContext`** (code `focus`) lists the accepted modalities and anatomy. This makes services findable with **standard** search parameters on any FHIR server.
-* **`actor.option.typeCanonical`** points to the **`AIService` DeviceDefinition**, the catalog entry with vendor, version, regulatory data and intended use. Deployed instances are `AIServiceDevice` (`Device.definition` → `AIService`), which reference their DICOM `Endpoint`s.
+* **`actor.option.typeCanonical`** points to the **`AIScapDeviceDefinition` DeviceDefinition**, the catalog entry with vendor, version, regulatory data and intended use. Deployed instances are `AIScapDevice` (`Device.definition` → `AIScapDeviceDefinition`), which reference their DICOM `Endpoint`s.
 * **`action.input.requirement`** (`DataRequirement`) describes the **input data**:
   * `type = ImagingStudy` with `profile` = the service's ImagingStudy profile;
   * `codeFilter` (modality, anatomy) and `valueFilter` (slice thickness), which are searchable and can be turned into queries;
@@ -48,11 +48,11 @@ classDiagram
 	direction LR
 
 	namespace Service_definition {
-		class AIServicePlanDefinition {
+		class AIScapPlanDefinition {
 			<<PlanDefinition>>
 			url, version, title, publisher, description 1..1
 			useContext 1..* focus = modality / anatomy
-			actor.option.typeCanonical 1..1 AIService
+			actor.option.typeCanonical 1..1 AIScapDeviceDefinition
 			action.input.requirement 1..* DataRequirement
 			action.output.requirement 1..* DataRequirement
 			aisp-1 modality in useContext
@@ -61,19 +61,19 @@ classDiagram
 	}
 
 	namespace Input_requirements {
-		class AIServiceImagingStudy {
+		class AIScapImagingStudy {
 			<<ImagingStudy profile>>
 			series 1..*
 			series.modality CID 29 required
 			series.extension[sliceThickness] 0..1 mm
 			series.extension[mrSequence] 0..*
 		}
-		class ServiceImagingStudyProfile {
+		class VendorImagingStudy {
 			<<ImagingStudy profile>>
 			FHIRPath invariant
 			e.g. head series AND CT le 5 mm OR MR with sequence
 		}
-		class AIServiceAdultPatient {
+		class AIScapAdultPatient {
 			<<Patient profile>>
 			birthDate 1..1
 			ais-adult age ge 18
@@ -81,7 +81,7 @@ classDiagram
 	}
 
 	namespace Output_description {
-		class ServiceOutputProfile {
+		class VendorOutputProfile {
 			<<ImagingSelection profile>>
 			modality e.g. SEG / SR
 			instance.sopClass fixed SOP Class UID
@@ -89,7 +89,7 @@ classDiagram
 	}
 
 	namespace Catalog_and_deployment {
-		class AIService {
+		class AIScapDeviceDefinition {
 			<<DeviceDefinition>>
 			url, version
 			identifier[AIServiceID] 1..1
@@ -97,9 +97,9 @@ classDiagram
 			manufacturer 1..1
 			property 1..* summary facts
 		}
-		class AIServiceDevice {
+		class AIScapDevice {
 			<<Device>>
-			definition 1..1 canonical AIService
+			definition 1..1 canonical AIScapDeviceDefinition
 			extension[endpoint] 1..*
 		}
 		class DICOMDimseEndpoint {
@@ -118,7 +118,7 @@ classDiagram
 			<<SearchParameter>>
 			input-code token
 			output-code token
-			ai-service reference
+			device-definition reference
 		}
 		class ImagingStudySearch {
 			<<SearchParameter>>
@@ -127,29 +127,29 @@ classDiagram
 		}
 	}
 
-	AIServicePlanDefinition --> AIService : actor.option.typeCanonical
-	AIServicePlanDefinition --> ServiceImagingStudyProfile : input.requirement.profile
-	AIServicePlanDefinition --> AIServiceAdultPatient : input.requirement.profile
-	AIServicePlanDefinition --> ServiceOutputProfile : output.requirement.profile
-	AIServiceImagingStudy <|-- ServiceImagingStudyProfile : derives
-	AIServiceDevice --> AIService : definition
-	AIServiceDevice --> DICOMDimseEndpoint : endpoint ext
-	AIServiceDevice --> DICOMWebEndpoint : endpoint ext
-	PlanDefinitionSearch ..> AIServicePlanDefinition : searches
-	ImagingStudySearch ..> AIServiceImagingStudy : searches
+	AIScapPlanDefinition --> AIScapDeviceDefinition : actor.option.typeCanonical
+	AIScapPlanDefinition --> VendorImagingStudy : input.requirement.profile
+	AIScapPlanDefinition --> AIScapAdultPatient : input.requirement.profile
+	AIScapPlanDefinition --> VendorOutputProfile : output.requirement.profile
+	AIScapImagingStudy <|-- VendorImagingStudy : derives
+	AIScapDevice --> AIScapDeviceDefinition : definition
+	AIScapDevice --> DICOMDimseEndpoint : endpoint ext
+	AIScapDevice --> DICOMWebEndpoint : endpoint ext
+	PlanDefinitionSearch ..> AIScapPlanDefinition : searches
+	ImagingStudySearch ..> AIScapImagingStudy : searches
 ```
 
-`ServiceImagingStudyProfile` and `ServiceOutputProfile` stand for the profiles each service publishes, e.g. `AcmeHemorrhageImagingStudy` or `AcmeLungNoduleSegmentation`.
+`VendorImagingStudy` and `VendorOutputProfile` stand for the profiles each vendor publishes for its service, e.g. `AcmeHemorrhageImagingStudy` or `AcmeLungNoduleSegmentation`.
 
 | Artifact | File | Role |
 |---|---|---|
-| `AIServicePlanDefinition` | [discovery.fsh](input/fsh/discovery.fsh) | One discoverable AI service |
-| `AIServiceImagingStudy` | [discovery.fsh](input/fsh/discovery.fsh) | Base input study profile; services derive from it |
-| `AIServiceSliceThickness`, `AIServiceMRSequence` | [discovery.fsh](input/fsh/discovery.fsh) | `ImagingStudy.series` extensions for DICOM attributes |
-| `input-code`, `output-code`, `ai-service` | [discovery.fsh](input/fsh/discovery.fsh) | SearchParameters on `PlanDefinition` |
+| `AIScapPlanDefinition` | [discovery.fsh](input/fsh/discovery.fsh) | One discoverable AI service |
+| `AIScapImagingStudy` | [discovery.fsh](input/fsh/discovery.fsh) | Base input study profile; services derive from it |
+| `AIScapSliceThickness`, `AIScapMRSequence` | [discovery.fsh](input/fsh/discovery.fsh) | `ImagingStudy.series` extensions for DICOM attributes |
+| `input-code`, `output-code`, `device-definition` | [discovery.fsh](input/fsh/discovery.fsh) | SearchParameters on `PlanDefinition` |
 | `slice-thickness`, `mr-sequence` | [discovery.fsh](input/fsh/discovery.fsh) | SearchParameters on `ImagingStudy` |
-| `AIServiceAdultPatient` | [discovery-examples.fsh](input/fsh/discovery-examples.fsh) | Reusable patient requirement (age ≥ 18) |
-| `AIService` / `AIServiceDevice` | [profiles.fsh](input/fsh/profiles.fsh) | Catalog entry / deployed instance |
+| `AIScapAdultPatient` | [discovery-examples.fsh](input/fsh/discovery-examples.fsh) | Reusable patient requirement (age ≥ 18) |
+| `AIScapDeviceDefinition` / `AIScapDevice` | [profiles.fsh](input/fsh/profiles.fsh) | Catalog entry / deployed instance |
 | `DICOMDimseEndpoint` / `DICOMWebEndpoint` | [profiles.fsh](input/fsh/profiles.fsh) | DICOM endpoints of deployed instances |
 
 ---
@@ -176,8 +176,8 @@ action.input.requirement
 
 | Extension | Type | DICOM source |
 |---|---|---|
-| `ai-service-slice-thickness` | Quantity (UCUM `mm`) | Slice Thickness (0018,0050) |
-| `ai-service-mr-sequence` | CodeableConcept (local sequence VS, extensible) | Sequence Name (0018,0024), Scanning Sequence (0018,0020), … |
+| `aiscap-slice-thickness` | Quantity (UCUM `mm`) | Slice Thickness (0018,0050) |
+| `aiscap-mr-sequence` | CodeableConcept (local sequence VS, extensible) | Sequence Name (0018,0024), Scanning Sequence (0018,0020), … |
 
 Add further extensions (kVp, contrast, reconstruction kernel, …) the same way, ideally each with a SearchParameter.
 
@@ -191,9 +191,9 @@ Description: "The study SHALL contain a head series that is either CT with slice
 Severity: #error
 Expression: "series.where(bodySite.concept.coding.where(system = 'http://snomed.info/sct' and code = '69536005').exists()
   and ((modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'CT').exists()
-        and extension('http://example.org/StructureDefinition/ai-service-slice-thickness').value.where(value <= 5).exists())
+        and extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value.where(value <= 5).exists())
     or (modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'MR').exists()
-        and extension('http://example.org/StructureDefinition/ai-service-mr-sequence').exists()))).exists()"
+        and extension('http://example.org/StructureDefinition/aiscap-mr-sequence').exists()))).exists()"
 ```
 
 Write a numeric comparison as `….where(value <= 5).exists()` rather than `… .value <= 5`. The second form evaluates to empty when the value is missing, and the rule would then pass silently.
@@ -246,13 +246,13 @@ Verified on a local HAPI FHIR JPA server (R5, which has the same `PlanDefinition
 | CT in, SEG out | `PlanDefinition?input-code=…DCM\|CT&output-code=…DCM\|SEG` | Lung nodule |
 | By vendor (standard) | `PlanDefinition?publisher=Acme` | both |
 | Studies with a series ≤ 2.5 mm (custom) | `ImagingStudy?slice-thickness=le2.5\|http://unitsofmeasure.org\|mm` | Chest CT |
-| Service + catalog entry (custom) | `PlanDefinition?input-code=…\|MR&_include=PlanDefinition:ai-service` | see note |
+| Service + catalog entry (custom) | `PlanDefinition?input-code=…\|MR&_include=PlanDefinition:device-definition` | see note |
 
 **Notes:**
 
-* All AI service definitions can also be listed with the standard `PlanDefinition?_profile=http://example.org/StructureDefinition/ai-service-plan-definition`, provided instances declare `meta.profile`. This query was not run in the test.
-* The `useContext` searches work on any FHIR server without configuration. The `input-code`, `output-code`, `ai-service`, `slice-thickness` and `mr-sequence` searches require loading the custom SearchParameters.
-* `_include=PlanDefinition:ai-service` resolves the canonical to the `DeviceDefinition`. That needs `DeviceDefinition.url`, which exists only from R6, so it couldn't be shown on the R5 test server.
+* All AI service definitions can also be listed with the standard `PlanDefinition?_profile=http://example.org/StructureDefinition/aiscap-plan-definition`, provided instances declare `meta.profile`. This query was not run in the test.
+* The `useContext` searches work on any FHIR server without configuration. The `input-code`, `output-code`, `device-definition`, `slice-thickness` and `mr-sequence` searches require loading the custom SearchParameters.
+* `_include=PlanDefinition:device-definition` resolves the canonical to the `DeviceDefinition`. That needs `DeviceDefinition.url`, which exists only from R6, so it couldn't be shown on the R5 test server.
 * `ImagingStudy` searches don't tie conditions to the same series: `modality=CT&slice-thickness=le5` could match a CT series plus a different thin series. A **composite** SearchParameter on `series` would fix this.
 
 ---
@@ -286,10 +286,10 @@ References: [Clinical Reasoning module](https://hl7.org/fhir/clinicalreasoning-m
 
 | Clinical Reasoning / CDS Hooks | This IG |
 |---|---|
-| Service = `PlanDefinition` | `AIServicePlanDefinition` |
+| Service = `PlanDefinition` | `AIScapPlanDefinition` |
 | Prefetch = `DataRequirement` | `action.input.requirement` on `ImagingStudy` / `Patient` |
 | Output = `action.output` | `action.output.requirement` on `ImagingSelection` profiles |
-| `actor` / `participant` | `actor.option.typeCanonical` → `AIService` DeviceDefinition |
+| `actor` / `participant` | `actor.option.typeCanonical` → `AIScapDeviceDefinition` DeviceDefinition |
 | Hook / trigger | not used (no runtime) |
 | Cards / `GuidanceResponse` | not used (no runtime) |
 
@@ -324,8 +324,8 @@ Vendor **Acme Imaging AI**, in [discovery-examples.fsh](input/fsh/discovery-exam
 | `AcmeHemorrhageDetection` | PlanDefinition | Head CT ≤ 5 mm **or** head MR with sequence, adult → Secondary Capture + Comprehensive SR |
 | `AcmeLungNoduleImagingStudy`, `AcmeHemorrhageImagingStudy` | ImagingStudy profiles | Input rules (`acme-lung-1`, `acme-ich-1`) |
 | `AcmeLungNoduleSegmentation`, `AcmeLungNoduleReport`, `AcmeHemorrhageOverlay`, `AcmeHemorrhageReport` | ImagingSelection profiles | Output objects (SOP Class fixed) |
-| `AIServiceAdultPatient` | Patient profile | Age ≥ 18 |
-| `AcmeLungNoduleAIService`, `AcmeHemorrhageAIService` | DeviceDefinition (`AIService`) | Catalog entries |
+| `AIScapAdultPatient` | Patient profile | Age ≥ 18 |
+| `AcmeLungNoduleAIService`, `AcmeHemorrhageAIService` | DeviceDefinition (`AIScapDeviceDefinition`) | Catalog entries |
 | `AcmeHemorrhageDeviceAtHospital` → `AcmeAIDimseEndpoint` | Device → Endpoint | Deployed instance and its DICOM receiver |
 | `ChestCTStudy`, `HeadCTStudy`, `ExampleAdultPatient` | ImagingStudy / Patient | Data that meets the requirements |
 
@@ -357,7 +357,7 @@ docker run -d --rm --name hapi -p 8080:8080 -e hapi.fhir.fhir_version=R5 hapipro
 
 * The IG Publisher reports 2 errors about the `fhir.dicom` dependency: that package is built on FHIR 4.0.1, and its dependency entry doesn't point at an ImplementationGuide URL.
 * The standalone validator reports *"Example URLs are not allowed"* for `example.org` identifiers and addresses in the examples. This is expected outside the IG Publisher.
-* `AIService` (`DeviceDefinition.property`) still has mandatory input-property slices that duplicate the `PlanDefinition` requirements. Consider relaxing them to `0..*` and keeping only searchable summary facts.
+* `AIScapDeviceDefinition` (`DeviceDefinition.property`) still has mandatory input-property slices that duplicate the `PlanDefinition` requirements. Consider relaxing them to `0..*` and keeping only searchable summary facts.
 * A composite `ImagingStudy` SearchParameter (series modality + slice thickness) is needed for exact series-level search.
-* `_include=PlanDefinition:ai-service` needs an R6 server (canonical `DeviceDefinition.url`).
+* `_include=PlanDefinition:device-definition` needs an R6 server (canonical `DeviceDefinition.url`).
 * The `AISModality` logical model in [modality.fsh](input/fsh/modality.fsh) is unused and could be removed.

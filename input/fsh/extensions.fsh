@@ -17,8 +17,8 @@ Context: Endpoint.address
 * value[x] only positiveInt
 * valuePositiveInt ^maxValuePositiveInt = 65535
 
-Extension: AIServiceEndpointReference
-Id: ai-service-endpoint-reference
+Extension: AIScapEndpointReference
+Id: aiscap-endpoint-reference
 Title: "AI Service Endpoint Reference"
 Description: "A DICOM DIMSE or DICOMweb endpoint used by a deployed AI Service device."
 Context: Device

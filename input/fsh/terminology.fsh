@@ -6,8 +6,8 @@ Description: "Connection types for DICOM endpoints."
 * ^content = #complete
 * #dicom-dimse "DICOM DIMSE" "DICOM Message Service Element communication over a DICOM association."
 
-CodeSystem: AIServiceInputProperty
-Id: ai-service-input-property
+CodeSystem: AIScapInputProperty
+Id: aiscap-input-property
 Title: "AI Service Input Property"
 Description: "Types of input required or supported by an AI service."
 * ^caseSensitive = true
@@ -24,20 +24,20 @@ Alias: $DICOMCID4 = http://dicom.nema.org/medical/dicom/current/output/chtml/par
 Alias: $DICOMCID29 = http://dicom.nema.org/medical/dicom/current/output/chtml/part16/sect_CID_29.html
 Alias: $EndpointConnectionType = http://terminology.hl7.org/CodeSystem/endpoint-connection-type
 
-ValueSet: AIServiceAcquisitionVS
-Id: ai-service-acquisition
+ValueSet: AIScapAcquisitionVS
+Id: aiscap-acquisition
 Title: "AI Service Acquisition Modality"
 Description: "DICOM acquisition modalities accepted as inputs by an AI service. Other acquisition details may be represented with additional codings or text."
 * include codes from valueset $DICOMCID29
 
-ValueSet: AIServiceAnatomyVS
-Id: ai-service-anatomy
+ValueSet: AIScapAnatomyVS
+Id: aiscap-anatomy
 Title: "AI Service Anatomy"
 Description: "DICOM Anatomic Region concepts accepted by an AI service."
 * include codes from valueset $DICOMCID4
 
-CodeSystem: AIServicePreferredSequence
-Id: ai-service-preferred-sequence
+CodeSystem: AIScapPreferredSequence
+Id: aiscap-preferred-sequence
 Title: "AI Service Preferred Imaging Sequence"
 Description: "Common imaging sequence preferences for AI service inputs. These locally defined codes are suggestions; DICOM does not define a general enumerated ValueSet for preferred pulse sequence names, which may be vendor-specific."
 * ^caseSensitive = true
@@ -49,11 +49,11 @@ Description: "Common imaging sequence preferences for AI service inputs. These l
 * #apparent-diffusion-coefficient "Apparent diffusion coefficient"
 * #susceptibility-weighted "Susceptibility-weighted imaging"
 
-ValueSet: AIServicePreferredSequenceVS
-Id: ai-service-preferred-sequence
+ValueSet: AIScapPreferredSequenceVS
+Id: aiscap-preferred-sequence
 Title: "AI Service Preferred Sequence"
 Description: "Common imaging sequence preferences. Because DICOM pulse sequence names can be vendor-specific, this ValueSet is extensible."
-* include codes from system AIServicePreferredSequence
+* include codes from system AIScapPreferredSequence
 
 ValueSet: DICOMWebConnectionTypeVS
 Id: dicomweb-connection-type
