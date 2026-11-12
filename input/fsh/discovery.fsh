@@ -54,9 +54,9 @@ Severity: #error
 Expression: "useContext.where(code.system = 'http://terminology.hl7.org/CodeSystem/usage-context-type' and code.code = 'focus' and value.ofType(CodeableConcept).coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM').exists()).exists()"
 
 Invariant: aisp-2
-Description: "Each action SHALL have an ImagingStudy input requirement that lists the accepted modalities as explicit codes on series.modality."
+Description: "Each action SHALL have an ImagingStudy input requirement that lists the accepted modalities as explicit codes on modality."
 Severity: #error
-Expression: "action.all(input.requirement.where(type = 'ImagingStudy' and codeFilter.where(path = 'series.modality' and code.exists()).exists()).exists())"
+Expression: "action.all(input.requirement.where(type = 'ImagingStudy' and codeFilter.where(path = 'modality' and code.exists()).exists()).exists())"
 
 Invariant: aisp-3
 Description: "PlanDefinition.library SHALL reference a contained Library that carries the data requirements used for CDS Hooks prefetch."

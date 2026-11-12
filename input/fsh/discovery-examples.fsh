@@ -177,7 +177,7 @@ Usage: #example
 * action[=].input[+].title = "Chest CT study"
 * action[=].input[=].requirement.type = #ImagingStudy
 * action[=].input[=].requirement.profile = Canonical(AcmeLungNoduleImagingStudy)
-* action[=].input[=].requirement.codeFilter[+].path = "series.modality"
+* action[=].input[=].requirement.codeFilter[+].path = "modality"
 * action[=].input[=].requirement.codeFilter[=].code = $DCM#CT "Computed Tomography"
 * action[=].input[=].requirement.codeFilter[+].path = "series.bodySite.concept"
 * action[=].input[=].requirement.codeFilter[=].code = $SCT#816094009 "Thoracic cross-sectional segment of trunk"
@@ -266,7 +266,7 @@ Usage: #example
 * action[=].input[+].title = "Head CT or MR study"
 * action[=].input[=].requirement.type = #ImagingStudy
 * action[=].input[=].requirement.profile = Canonical(AcmeHemorrhageImagingStudy)
-* action[=].input[=].requirement.codeFilter[+].path = "series.modality"
+* action[=].input[=].requirement.codeFilter[+].path = "modality"
 * action[=].input[=].requirement.codeFilter[=].code[+] = $DCM#CT "Computed Tomography"
 * action[=].input[=].requirement.codeFilter[=].code[+] = $DCM#MR "Magnetic Resonance"
 * action[=].input[=].requirement.codeFilter[+].path = "series.bodySite.concept"
@@ -322,12 +322,14 @@ Usage: #example
 * series[=].extension[sliceThickness].valueQuantity = 5 'mm' "mm"
 
 // ============================================================================
-// Contained Libraries carrying the CDS Hooks prefetch data requirements
-// (cqf-fhirQueryPattern gives the exact prefetch query; without it HAPI derives
-// the search parameter from codeFilter.path, e.g. "series-modality", which is wrong)
+// Contained Libraries carrying the CDS Hooks prefetch data requirements.
+// HAPI turns each codeFilter into "{type}?patient=Patient/{{context.patientId}}&{path}={codes}",
+// using codeFilter.path (dots -> dashes) as the search parameter name. Only filters whose
+// path is also a search parameter name are listed here: "modality" works; body site
+// ("series.bodySite.concept" -> "series-bodysite-concept") does not and stays in
+// action.input and the ImagingStudy profile.
 // ============================================================================
 
-Alias: $FhirQueryPattern = http://hl7.org/fhir/StructureDefinition/cqf-fhirQueryPattern
 Alias: $LibraryType = http://terminology.hl7.org/CodeSystem/library-type
 
 Instance: AcmeLungNodulePrefetch
@@ -337,17 +339,8 @@ Usage: #inline
 * status = #active
 * type = $LibraryType#module-definition
 * dataRequirement[+].type = #ImagingStudy
-* dataRequirement[=].profile = Canonical(AcmeLungNoduleImagingStudy)
-* dataRequirement[=].extension[+].url = $FhirQueryPattern
-* dataRequirement[=].extension[=].valueString = "ImagingStudy?patient=Patient/{{context.patientId}}&modality=http://dicom.nema.org/resources/ontology/DCM|CT&body-site=http://snomed.info/sct|816094009"
-* dataRequirement[=].codeFilter[+].path = "series.modality"
+* dataRequirement[=].codeFilter[+].path = "modality"
 * dataRequirement[=].codeFilter[=].code = $DCM#CT "Computed Tomography"
-* dataRequirement[=].codeFilter[+].path = "series.bodySite.concept"
-* dataRequirement[=].codeFilter[=].code = $SCT#816094009 "Thoracic cross-sectional segment of trunk"
-* dataRequirement[+].type = #Patient
-* dataRequirement[=].profile = Canonical(AIScapAdultPatient)
-* dataRequirement[=].extension[+].url = $FhirQueryPattern
-* dataRequirement[=].extension[=].valueString = "Patient/{{context.patientId}}"
 
 Instance: AcmeHemorrhagePrefetch
 InstanceOf: Library
@@ -356,15 +349,6 @@ Usage: #inline
 * status = #active
 * type = $LibraryType#module-definition
 * dataRequirement[+].type = #ImagingStudy
-* dataRequirement[=].profile = Canonical(AcmeHemorrhageImagingStudy)
-* dataRequirement[=].extension[+].url = $FhirQueryPattern
-* dataRequirement[=].extension[=].valueString = "ImagingStudy?patient=Patient/{{context.patientId}}&modality=http://dicom.nema.org/resources/ontology/DCM|CT,http://dicom.nema.org/resources/ontology/DCM|MR&body-site=http://snomed.info/sct|69536005"
-* dataRequirement[=].codeFilter[+].path = "series.modality"
+* dataRequirement[=].codeFilter[+].path = "modality"
 * dataRequirement[=].codeFilter[=].code[+] = $DCM#CT "Computed Tomography"
 * dataRequirement[=].codeFilter[=].code[+] = $DCM#MR "Magnetic Resonance"
-* dataRequirement[=].codeFilter[+].path = "series.bodySite.concept"
-* dataRequirement[=].codeFilter[=].code = $SCT#69536005 "Head"
-* dataRequirement[+].type = #Patient
-* dataRequirement[=].profile = Canonical(AIScapAdultPatient)
-* dataRequirement[=].extension[+].url = $FhirQueryPattern
-* dataRequirement[=].extension[=].valueString = "Patient/{{context.patientId}}"

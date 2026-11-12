@@ -167,7 +167,7 @@ classDiagram
 action.input.requirement
   type        = ImagingStudy
   profile     = AcmeHemorrhageImagingStudy     ← full rules (validatable)
-  codeFilter  path = series.modality           code = DCM#CT, DCM#MR   ← searchable
+  codeFilter  path = modality                  code = DCM#CT, DCM#MR   ← searchable
   codeFilter  path = series.bodySite.concept   code = SCT#69536005     ← searchable
   valueFilter searchParam = slice-thickness  comparator = le  value = 5 mm   (simple ranges)
 ```
@@ -290,7 +290,7 @@ References: [Clinical Reasoning module](https://hl7.org/fhir/clinicalreasoning-m
 | Clinical Reasoning / CDS Hooks | This IG |
 |---|---|
 | Service = `PlanDefinition` | `AIScapPlanDefinition` |
-| Prefetch = `DataRequirement` | `action.input.requirement` on `ImagingStudy` / `Patient`, repeated in a contained `Library` (with `cqf-fhirQueryPattern`) for CDS Hooks prefetch |
+| Prefetch = `DataRequirement` | `action.input.requirement` on `ImagingStudy` / `Patient`, the `modality` filter repeated in a contained `Library` for CDS Hooks prefetch |
 | Output = `action.output` | `action.output.requirement` on `ImagingSelection` profiles |
 | `actor` / `participant` | `actor.option.typeCanonical` → `AIScapDeviceDefinition` DeviceDefinition |
 | Hook / trigger | `action.trigger` named-event `imaging-study-available` (custom hook, used for CDS Hooks discovery) |
@@ -314,14 +314,14 @@ To work with this, `AIScapPlanDefinition` requires:
 * `library` → a contained Library with the `dataRequirement`s (invariant `aisp-3`). HAPI ignores `action.input` for prefetch.
 
 Behaviour found when testing:
-* Without `cqf-fhirQueryPattern`, HAPI turns `codeFilter.path` into a parameter name (`series.modality` → `series-modality`), which is invalid. Each codeFilter also becomes a separate prefetch. The examples therefore set `cqf-fhirQueryPattern` on every data requirement.
-* `valueFilter` (slice thickness) is ignored. Custom parameters are left out of the patterns, because the client's FHIR server may reject unknown parameters.
+* HAPI turns each `codeFilter` into a prefetch query, using `codeFilter.path` with dots replaced by dashes as the search parameter name; `codeFilter.searchParam` is ignored. Only `modality` maps to a valid parameter: `series.bodySite.concept` would become `series-bodysite-concept` and make the client's prefetch fail. The contained Library therefore lists only the `modality` filter. Body site and slice thickness stay in `action.input` and the profile, so prefetch is a coarse pre-selection. (`cqf-fhirQueryPattern` could give an exact query, but as an opaque string; structured filters were preferred.)
+* `valueFilter` (slice thickness) is ignored.
 * A `Patient` prefetch is always added.
 * The response is ISO-8859-1, so `≤` in titles and descriptions becomes `?`. The examples use plain text.
 
 Tested with `hapiproject/hapi:latest` (`hapi.fhir.fhir_version=R5`, `hapi.fhir.cr.enabled=true`, `hapi.fhir.cdshooks.enabled=true`):
 * both example services are listed with hook `imaging-study-available`;
-* their prefetch queries return the matching example `ImagingStudy` and `Patient`;
+* their prefetch queries return the patient and the patient's studies with the listed modalities;
 * a PlanDefinition without a trigger is not listed.
 
 See the IG page *CDS Hooks* (`input/pagecontent/cds-hooks.md`) for the full output.

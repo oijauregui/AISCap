@@ -9,7 +9,7 @@ flowchart LR
     ID["id, title, description"]
     TR["action.trigger<br/>named-event: imaging-study-available"]
     LIB["library = #prefetch"]
-    CL["contained Library<br/>dataRequirement[]<br/>+ cqf-fhirQueryPattern"]
+    CL["contained Library<br/>dataRequirement[]<br/>type + codeFilter"]
   end
   HAPI(["HAPI FHIR JPA server<br/>cr + cdshooks enabled"])
   subgraph DISC["GET /cds-services"]
@@ -37,37 +37,41 @@ Rules applied by HAPI:
 
 * A PlanDefinition **without** a `named-event` trigger is not published. `AIScapPlanDefinition` therefore requires `action.trigger` (`named-event`, name fixed to `imaging-study-available`).
 * Prefetch is **not** taken from `PlanDefinition.action.input`, only from the Library. `AIScapPlanDefinition` therefore requires a **contained** Library referenced from `library` (invariant `aisp-3`) that repeats the input data requirements.
-* Each `dataRequirement` becomes one prefetch template. If it has the `cqf-fhirQueryPattern` extension, that query is used as is. Otherwise HAPI builds `{type}?patient=Patient/{{context.patientId}}&{path}={codes}`, turning the `codeFilter.path` into a parameter name (`series.modality` → `series-modality`), which is not a valid search parameter. **Always set `cqf-fhirQueryPattern`.**
-* `valueFilter` (e.g. slice thickness) is ignored. Custom parameters such as `slice-thickness` should not be put in the pattern either: the client's FHIR server may reject unknown parameters. Slice thickness and the other rules stay in the ImagingStudy profile.
+* Each `codeFilter` of a `dataRequirement` becomes one prefetch template `{type}?patient=Patient/{{context.patientId}}&{search parameter}={codes}`. HAPI only reads `codeFilter.path` (not `codeFilter.searchParam`) and turns it into the parameter name by replacing dots with dashes. Only filters whose path equals a search parameter name produce a valid query:
+  * `modality` (top-level `ImagingStudy.modality`) → `modality=…` ✅
+  * `series.bodySite.concept` → `series-bodysite-concept=…` ❌ the client's FHIR server rejects the unknown parameter and the prefetch fails.
+
+  The contained Library therefore lists only the `modality` filter. Body site, slice thickness and the other rules stay in `action.input` and the ImagingStudy profile, so the prefetch is a coarse pre-selection (all the patient's CT/MR studies) and the profile is the exact check. (The `cqf-fhirQueryPattern` extension on a `dataRequirement` would let HAPI publish an exact query, e.g. with `body-site`, but as an opaque string instead of structured filters.)
+* `valueFilter` (e.g. slice thickness) is ignored.
 * A `Patient` prefetch is always added.
 * The discovery response is served as ISO-8859-1, so non-Latin-1 characters (e.g. `≤`) in `title` / `description` appear as `?`. Use plain text such as "up to 5 mm".
 * Not published: `publisher`, `useContext`, outputs, and the `DeviceDefinition` link. CDS Hooks discovery only has `id`, `hook`, `title`, `description`, `prefetch` (and `usageRequirements`), so discovery by modality or output stays on the FHIR API (see [Model](model.html)).
 
 ### Result for the examples
 
-Tested on `hapiproject/hapi:latest` with `hapi.fhir.fhir_version=R5`, `hapi.fhir.cr.enabled=true` and `hapi.fhir.cdshooks.enabled=true` (HAPI has no R6 server). The prefetch queries were also run against the example data and return the matching study and patient.
+Tested on `hapiproject/hapi:latest` with `hapi.fhir.fhir_version=R5`, `hapi.fhir.cr.enabled=true` and `hapi.fhir.cdshooks.enabled=true` (HAPI has no R6 server). The prefetch queries were also run against the example data; they return the patient and the patient's studies with the listed modalities.
 
 ```json
 {
   "services": [
     {
       "hook": "imaging-study-available",
-      "title": "Acme Intracranial Hemorrhage Detection",
-      "description": "Triage of intracranial hemorrhage on head CT (slice thickness up to 5 mm) or head MR (sequence stated). Produces a Secondary Capture overlay and a Comprehensive SR.",
-      "id": "AcmeHemorrhageDetection",
-      "prefetch": {
-        "item1": "ImagingStudy?patient=Patient/{{context.patientId}}&modality=http://dicom.nema.org/resources/ontology/DCM|CT,http://dicom.nema.org/resources/ontology/DCM|MR&body-site=http://snomed.info/sct|69536005",
-        "item2": "Patient/{{context.patientId}}"
-      }
-    },
-    {
-      "hook": "imaging-study-available",
       "title": "Acme Lung Nodule Detection",
       "description": "Detects and segments pulmonary nodules on chest CT (slice thickness up to 2.5 mm, adults). Produces a DICOM Segmentation and a TID 1500 SR.",
       "id": "AcmeLungNoduleDetection",
       "prefetch": {
-        "item1": "ImagingStudy?patient=Patient/{{context.patientId}}&modality=http://dicom.nema.org/resources/ontology/DCM|CT&body-site=http://snomed.info/sct|816094009",
-        "item2": "Patient/{{context.patientId}}"
+        "item1": "Patient?_id={{context.patientId}}",
+        "item2": "ImagingStudy?patient=Patient/{{context.patientId}}&modality=http://dicom.nema.org/resources/ontology/DCM|CT"
+      }
+    },
+    {
+      "hook": "imaging-study-available",
+      "title": "Acme Intracranial Hemorrhage Detection",
+      "description": "Triage of intracranial hemorrhage on head CT (slice thickness up to 5 mm) or head MR (sequence stated). Produces a Secondary Capture overlay and a Comprehensive SR.",
+      "id": "AcmeHemorrhageDetection",
+      "prefetch": {
+        "item1": "Patient?_id={{context.patientId}}",
+        "item2": "ImagingStudy?patient=Patient/{{context.patientId}}&modality=http://dicom.nema.org/resources/ontology/DCM|CT,http://dicom.nema.org/resources/ontology/DCM|MR"
       }
     }
   ]

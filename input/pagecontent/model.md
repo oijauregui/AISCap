@@ -250,7 +250,7 @@ Each AI service is an `AIScapPlanDefinition`:
 
 * `useContext` (code `focus`) lists accepted modalities and anatomy, searchable with the standard `context-type-value` / `context` parameters.
 * `actor.option.typeCanonical` points to the `AIScapDeviceDefinition` DeviceDefinition (catalog entry).
-* `action.input.requirement` is a `DataRequirement` on `ImagingStudy` (profile derived from `AIScapImagingStudy`, plus `codeFilter` on `series.modality` / `series.bodySite.concept` and `valueFilter` on `slice-thickness`) and optionally on `Patient`.
+* `action.input.requirement` is a `DataRequirement` on `ImagingStudy` (profile derived from `AIScapImagingStudy`, plus `codeFilter` on `modality` / `series.bodySite.concept` and `valueFilter` on `slice-thickness`) and optionally on `Patient`.
 * `action.output.requirement` is a `DataRequirement` on `ImagingSelection` profiles that fix the produced DICOM SOP Class, with a `codeFilter` on `modality` (SEG, SR).
 
 DICOM acquisition attributes are carried as `ImagingStudy.series` extensions (`aiscap-slice-thickness`, `aiscap-mr-sequence`). Conditional rules (e.g. *CT ⇒ slice thickness ≤ 5 mm*) are FHIRPath invariants on the service's ImagingStudy profile, written as "the study has at least one series that …".
