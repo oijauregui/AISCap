@@ -74,15 +74,24 @@ classDiagram
 	}
 
 	namespace Search_parameters {
-		class PlanDefinitionSearch {
+		class AIScapInputCode {
 			<<SearchParameter>>
 			input-code token
+		}
+		class AIScapOutputCode {
+			<<SearchParameter>>
 			output-code token
+		}
+		class AIScapCatalogEntry {
+			<<SearchParameter>>
 			device-definition reference
 		}
-		class ImagingStudySearch {
+		class ImagingStudySliceThickness {
 			<<SearchParameter>>
 			slice-thickness quantity
+		}
+		class ImagingStudyMRSequence {
+			<<SearchParameter>>
 			mr-sequence token
 		}
 	}
@@ -95,9 +104,37 @@ classDiagram
 	AIScapDevice --> AIScapDeviceDefinition : definition
 	AIScapDevice --> DICOMDimseEndpoint : endpoint ext
 	AIScapDevice --> DICOMWebEndpoint : endpoint ext
-	PlanDefinitionSearch ..> AIScapPlanDefinition : searches
-	ImagingStudySearch ..> AIScapImagingStudy : searches
+	AIScapInputCode ..> AIScapPlanDefinition : searches
+	AIScapOutputCode ..> AIScapPlanDefinition : searches
+	AIScapCatalogEntry ..> AIScapPlanDefinition : searches
+	ImagingStudySliceThickness ..> AIScapImagingStudy : searches
+	ImagingStudyMRSequence ..> AIScapImagingStudy : searches
+
+	click AIScapPlanDefinition href "StructureDefinition-aiscap-plan-definition.html" "AIScapPlanDefinition profile"
+	click AIScapImagingStudy href "StructureDefinition-aiscap-imaging-study.html" "AIScapImagingStudy profile"
+	click VendorImagingStudy href "StructureDefinition-acme-hemorrhage-imaging-study.html" "Example vendor profile: AcmeHemorrhageImagingStudy"
+	click AIScapAdultPatient href "StructureDefinition-aiscap-adult-patient.html" "AIScapAdultPatient profile"
+	click VendorOutputProfile href "StructureDefinition-acme-lung-nodule-segmentation.html" "Example vendor profile: AcmeLungNoduleSegmentation"
+	click AIScapDeviceDefinition href "StructureDefinition-AIScapDeviceDefinition.html" "AIScapDeviceDefinition profile"
+	click AIScapDevice href "StructureDefinition-AIScapDevice.html" "AIScapDevice profile"
+	click DICOMDimseEndpoint href "StructureDefinition-DICOMDimseEndpoint.html" "DICOMDimseEndpoint profile"
+	click DICOMWebEndpoint href "StructureDefinition-DICOMWebEndpoint.html" "DICOMWebEndpoint profile"
+	click AIScapInputCode href "SearchParameter-aiscap-input-code.html" "input-code SearchParameter"
+	click AIScapOutputCode href "SearchParameter-aiscap-output-code.html" "output-code SearchParameter"
+	click AIScapCatalogEntry href "SearchParameter-aiscap-catalog-entry.html" "device-definition SearchParameter"
+	click ImagingStudySliceThickness href "SearchParameter-imagingstudy-slice-thickness.html" "slice-thickness SearchParameter"
+	click ImagingStudyMRSequence href "SearchParameter-imagingstudy-mr-sequence.html" "mr-sequence SearchParameter"
 ```
+
+Click a box to open the profile or search parameter. `VendorImagingStudy` and `VendorOutputProfile` stand for each vendor's own profiles and link to an Acme example.
+
+<!-- The IG template renders Mermaid in a sandboxed iframe, where relative links cannot resolve.
+     Rendering this page's diagrams inline (securityLevel 'loose') makes the click links work. -->
+<script>
+  document.addEventListener('DOMContentLoaded', function () {
+    if (window.mermaid) { mermaid.initialize({ securityLevel: 'loose' }); }
+  });
+</script>
 
 ### Device catalog model
 

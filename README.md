@@ -117,15 +117,24 @@ classDiagram
 	}
 
 	namespace Search_parameters {
-		class PlanDefinitionSearch {
+		class AIScapInputCode {
 			<<SearchParameter>>
 			input-code token
+		}
+		class AIScapOutputCode {
+			<<SearchParameter>>
 			output-code token
+		}
+		class AIScapCatalogEntry {
+			<<SearchParameter>>
 			device-definition reference
 		}
-		class ImagingStudySearch {
+		class ImagingStudySliceThickness {
 			<<SearchParameter>>
 			slice-thickness quantity
+		}
+		class ImagingStudyMRSequence {
+			<<SearchParameter>>
 			mr-sequence token
 		}
 	}
@@ -138,8 +147,11 @@ classDiagram
 	AIScapDevice --> AIScapDeviceDefinition : definition
 	AIScapDevice --> DICOMDimseEndpoint : endpoint ext
 	AIScapDevice --> DICOMWebEndpoint : endpoint ext
-	PlanDefinitionSearch ..> AIScapPlanDefinition : searches
-	ImagingStudySearch ..> AIScapImagingStudy : searches
+	AIScapInputCode ..> AIScapPlanDefinition : searches
+	AIScapOutputCode ..> AIScapPlanDefinition : searches
+	AIScapCatalogEntry ..> AIScapPlanDefinition : searches
+	ImagingStudySliceThickness ..> AIScapImagingStudy : searches
+	ImagingStudyMRSequence ..> AIScapImagingStudy : searches
 ```
 
 `VendorImagingStudy` and `VendorOutputProfile` stand for the profiles each vendor publishes for its service, e.g. `AcmeHemorrhageImagingStudy` or `AcmeLungNoduleSegmentation`.
