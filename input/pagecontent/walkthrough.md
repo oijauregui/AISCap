@@ -1,3 +1,4 @@
+{% raw %}
 This page walks through how an imaging AI service is **defined** and how it is **discovered**, and lists what is still open.
 
 The AI services themselves are invoked over DICOM (DIMSE, DICOMweb, UPS). FHIR is used only to describe and find them, so every requirement below is written so that an implementer can evaluate it on DICOM attributes without building FHIR resources.
@@ -129,11 +130,125 @@ Note that a search matches codes anywhere in the service, also across alternativ
 
 **c) Exact check against a study.** Search narrows candidates by code. To decide whether a given study is suitable, the client evaluates the candidate's filters on the study's DICOM attributes (same-series rule, alternatives, comparisons). Value limits (slice thickness, age) are not searchable; they are checked in this step.
 
-**CDS Hooks.** A service can also be advertised on a CDS Hooks discovery endpoint: `id`, `title`, `description` come from the PlanDefinition and `hook` from `action.trigger`. **Only services with an `action.trigger` are listed**; the trigger is optional in the profile, so add it to every service that must appear in CDS Hooks. See [CDS Hooks](cds-hooks.html).
+**CDS Hooks.** Services can also be discovered through a CDS Hooks discovery endpoint; see [section 3](#3-integration-with-cds-hooks).
 
 **Deployment and endpoint.** From a chosen service: `DeviceDefinition` (via `actor`) → deployed `Device?definition=<DeviceDefinition url>` → its `Endpoint`s (Device endpoint extension).
 
-### 3. Open points
+### 3. Integration with CDS Hooks
+
+The AI service definitions can also be offered through **[CDS Hooks](https://cds-hooks.hl7.org/)**, so that CDS clients (EHRs, RIS, PACS, viewers) discover AI services with the standard CDS Hooks discovery API instead of a FHIR search. The mapping follows the FHIR [Clinical Reasoning module](https://hl7.org/fhir/clinicalreasoning-cds-on-fhir.html): a CDS service corresponds to a `PlanDefinition`, its hook to `action.trigger`, and its prefetch to `DataRequirement`s.
+
+A CDS Hooks server publishes the services on its discovery endpoint:
+
+```
+GET {baseUrl}/cds-services   →   { "services": [ ... one entry per AIScapPlanDefinition with a trigger ... ] }
+```
+
+#### 3.1 Mapping to the discovery API
+
+| CDS Hooks discovery field | Taken from the PlanDefinition | Notes |
+| --- | --- | --- |
+| `id` | `id` | The service is invoked at `POST {baseUrl}/cds-services/{id}` |
+| `hook` | `action.trigger.name` (`type = named-event`) | `imaging-study-available`. **Only PlanDefinitions with an `action.trigger` are listed**; the trigger is optional in the profile |
+| `title` | `title` | |
+| `description` | `description` | |
+| `prefetch` | `action.input.requirement` filters that have a **standard** FHIR search parameter | `series.modality` → `modality`, `series.bodySite.concept` → `body-site`, plus `patient={{context.patientId}}` |
+| `usageRequirements` | the remaining input filters, as text | Slice thickness, MR sequence, patient age: no standard search parameter, so they cannot be prefetch query parameters |
+
+Prefetch templates are FHIR queries that the CDS client runs against **its own** FHIR server, so they may only use standard search parameters. Requirements on extensions (slice thickness, MR sequence, age) stay in the PlanDefinition and are evaluated on the DICOM data (section 2c). The outputs (`action.output`) and the catalog entry (`actor`) have no field in the discovery response; clients that need them read the PlanDefinition by its `id`.
+
+#### 3.2 Worked example: Acme Lung Nodule Detection
+
+**Step 1: the PlanDefinition** (abridged from the [example](PlanDefinition-AcmeLungNoduleDetection.html)). The service accepts a thorax CT series with slice thickness up to 2.5 mm, for adult patients, and returns a Segmentation and a Structured Report.
+
+```json
+{
+  "resourceType": "PlanDefinition",
+  "id": "AcmeLungNoduleDetection",
+  "url": "http://example.org/PlanDefinition/AcmeLungNoduleDetection",
+  "version": "2.1.0",
+  "title": "Acme Lung Nodule Detection",
+  "publisher": "Acme Imaging AI",
+  "description": "Detects and segments pulmonary nodules on chest CT (slice thickness up to 2.5 mm, adults). Produces a DICOM Segmentation and a TID 1500 SR.",
+  "actor": [{
+    "id": "ai-service",
+    "option": [{ "type": "device",
+                 "typeCanonical": "http://example.org/DeviceDefinition/AcmeLungNoduleAIService" }]
+  }],
+  "action": [{
+    "id": "detect-lung-nodules",
+    "trigger": [{ "type": "named-event", "name": "imaging-study-available" }],
+    "input": [{
+      "title": "Thorax CT series with slice thickness up to 2.5 mm, adult patient",
+      "requirement": {
+        "type": "ImagingStudy",
+        "codeFilter": [
+          { "path": "series.modality",
+            "code": [{ "system": "http://dicom.nema.org/resources/ontology/DCM", "code": "CT" }] },
+          { "path": "series.bodySite.concept",
+            "code": [{ "system": "http://snomed.info/sct", "code": "816094009" }] }
+        ],
+        "valueFilter": [
+          { "path": "series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value",
+            "comparator": "le",
+            "valueQuantity": { "value": 2.5, "system": "http://unitsofmeasure.org", "code": "mm" } },
+          { "path": "extension('http://example.org/StructureDefinition/aiscap-patient-age').value",
+            "comparator": "ge",
+            "valueQuantity": { "value": 18, "system": "http://unitsofmeasure.org", "code": "a" } }
+        ]
+      }
+    }],
+    "output": [
+      { "title": "Nodule segmentation",
+        "extension": [{ "url": "http://example.org/StructureDefinition/aiscap-dicom-sop-class",
+          "valueCodeableConcept": { "coding": [
+            { "system": "http://example.org/CodeSystem/aiscap-output-format", "code": "segmentation" },
+            { "system": "urn:ietf:rfc:3986", "code": "urn:oid:1.2.840.10008.5.1.4.1.1.66.4" } ] } }],
+        "requirement": { "type": "ImagingSelection" } },
+      { "title": "Nodule measurement report",
+        "extension": [{ "url": "http://example.org/StructureDefinition/aiscap-dicom-sop-class",
+          "valueCodeableConcept": { "coding": [
+            { "system": "http://example.org/CodeSystem/aiscap-output-format", "code": "structured-report" },
+            { "system": "urn:ietf:rfc:3986", "code": "urn:oid:1.2.840.10008.5.1.4.1.1.88.34" } ] } }],
+        "requirement": { "type": "ImagingSelection" } }
+    ]
+  }]
+}
+```
+
+**Step 2: how each data requirement maps.**
+
+| Input filter | Standard search parameter? | Goes to |
+| --- | --- | --- |
+| `codeFilter` `series.modality` = DCM `CT` | ✅ `modality` | `prefetch` |
+| `codeFilter` `series.bodySite.concept` = SNOMED CT `816094009` (thorax) | ✅ `body-site` | `prefetch` |
+| `valueFilter` slice thickness `le` 2.5 mm | ❌ (extension) | `usageRequirements` |
+| `valueFilter` patient age `ge` 18 a | ❌ (extension) | `usageRequirements` |
+| `action.output` (Segmentation, Structured Report) | – | not in discovery (read the PlanDefinition) |
+
+**Step 3: the resulting entry in `GET {baseUrl}/cds-services`.**
+
+```json
+{
+  "services": [
+    {
+      "id": "AcmeLungNoduleDetection",
+      "hook": "imaging-study-available",
+      "title": "Acme Lung Nodule Detection",
+      "description": "Detects and segments pulmonary nodules on chest CT (slice thickness up to 2.5 mm, adults). Produces a DICOM Segmentation and a TID 1500 SR.",
+      "prefetch": {
+        "patient": "Patient/{{context.patientId}}",
+        "studies": "ImagingStudy?patient={{context.patientId}}&modality=http://dicom.nema.org/resources/ontology/DCM|CT&body-site=http://snomed.info/sct|816094009"
+      },
+      "usageRequirements": "Thorax CT series with slice thickness up to 2.5 mm; patient age 18 years or older. Returns a DICOM Segmentation and a DICOM Structured Report."
+    }
+  ]
+}
+```
+
+The prefetch returns the patient and the patient's thorax CT studies; whether a study also meets the slice-thickness and age limits is decided on its DICOM attributes. The `prefetch` keys (`patient`, `studies`) are chosen by the CDS service; the values are standard FHIR queries with CDS Hooks prefetch tokens. See [CDS Hooks](cds-hooks.html) for the general mapping.
+
+### 4. Open points
 
 * **Requirements not covered yet:** prior studies (a second ImagingStudy input?), patient sex (Patient's Sex (0010,0040)), contrast, laterality, reconstruction kernel, kVp. Each needs an extension (or a native element) and a DICOM mapping.
 * **Output detail.** Outputs state only the format (SR, Presentation State, Secondary Capture, ...). If the SR template (e.g. TID 1500) or the produced findings matter for discovery, they need an additional extension.
@@ -142,3 +257,4 @@ Note that a search matches codes anywhere in the service, also across alternativ
 * **Same-series rule and alternatives** are conventions of this guide; generic FHIR tools do not know them.
 * **CDS Hooks discovery implementation** for these PlanDefinitions (reading `action.input` directly) is still to be built.
 * **Clean-up.** The unused `AISModality` logical model; the `fhir.dicom` dependency errors in the IG build.
+{% endraw %}
