@@ -1,3 +1,4 @@
+Alias: $RFC3986 = urn:ietf:rfc:3986
 CodeSystem: DICOMEndpointConnectionType
 Id: dicom-endpoint-connection-type
 Title: "DICOM Endpoint Connection Type"
@@ -6,35 +7,7 @@ Description: "Connection types for DICOM endpoints."
 * ^content = #complete
 * #dicom-dimse "DICOM DIMSE" "DICOM Message Service Element communication over a DICOM association."
 
-CodeSystem: AIScapInputProperty
-Id: aiscap-input-property
-Title: "AI Service Input Property"
-Description: "Types of input required or supported by an AI service."
-* ^caseSensitive = true
-* ^content = #complete
-* #input-format "Input format" "MIME type of an input accepted by the AI service."
-* #acquisition "Acquisition" "Acquisition-related input data required by the AI service."
-* #anatomy "Anatomy" "Anatomical region represented in the input data."
-* #preferred-sequence "Preferred sequence" "Preferred imaging sequence input for the AI service."
-* #priors "Prior studies" "Whether prior studies are required by the AI service."
-* #patient-age "Patient age" "Patient age input required by the AI service."
-* #patient-gender "Patient gender" "Applicable administrative gender for the AI service."
-
-Alias: $DICOMCID4 = http://dicom.nema.org/medical/dicom/current/output/chtml/part16/sect_CID_4.html
-Alias: $DICOMCID29 = http://dicom.nema.org/medical/dicom/current/output/chtml/part16/sect_CID_29.html
 Alias: $EndpointConnectionType = http://terminology.hl7.org/CodeSystem/endpoint-connection-type
-
-ValueSet: AIScapAcquisitionVS
-Id: aiscap-acquisition
-Title: "AI Service Acquisition Modality"
-Description: "DICOM acquisition modalities accepted as inputs by an AI service. Other acquisition details may be represented with additional codings or text."
-* include codes from valueset $DICOMCID29
-
-ValueSet: AIScapAnatomyVS
-Id: aiscap-anatomy
-Title: "AI Service Anatomy"
-Description: "DICOM Anatomic Region concepts accepted by an AI service."
-* include codes from valueset $DICOMCID4
 
 CodeSystem: AIScapPreferredSequence
 Id: aiscap-preferred-sequence
@@ -63,3 +36,42 @@ Description: "Standard FHIR endpoint connection types for DICOMweb services."
 * $EndpointConnectionType#dicom-qido-rs "DICOM QIDO-RS"
 * $EndpointConnectionType#dicom-stow-rs "DICOM STOW-RS"
 * $EndpointConnectionType#dicom-wado-uri "DICOM WADO-URI"
+
+CodeSystem: AIScapOutputFormat
+Id: aiscap-output-format
+Title: "AI Service Output Format"
+Description: "Generic format of the DICOM objects an AI service produces. Each format groups the DICOM SOP Classes listed in its definition; the exact SOP Class is an implementation detail of the service."
+* ^caseSensitive = true
+* ^content = #complete
+* #structured-report "DICOM Structured Report" "SR Storage SOP Classes (1.2.840.10008.5.1.4.1.1.88.x), e.g. Basic Text, Enhanced, Comprehensive and Comprehensive 3D SR."
+* #presentation-state "Presentation State" "Softcopy Presentation State Storage SOP Classes (1.2.840.10008.5.1.4.1.1.11.x), e.g. Grayscale, Color and Pseudo-Color Softcopy Presentation State."
+* #secondary-capture "Secondary Capture" "Secondary Capture Image Storage SOP Classes (1.2.840.10008.5.1.4.1.1.7 and 1.2.840.10008.5.1.4.1.1.7.x)."
+* #segmentation "Segmentation" "Segmentation Storage (1.2.840.10008.5.1.4.1.1.66.4) and Surface Segmentation Storage (1.2.840.10008.5.1.4.1.1.66.5)."
+* #parametric-map "Parametric Map" "Parametric Map Storage (1.2.840.10008.5.1.4.1.1.30)."
+* #key-object-selection "Key Object Selection" "Key Object Selection Document Storage (1.2.840.10008.5.1.4.1.1.88.59)."
+* #encapsulated-document "Encapsulated Document" "Encapsulated Document Storage SOP Classes (1.2.840.10008.5.1.4.1.1.104.x), e.g. Encapsulated PDF."
+
+ValueSet: AIScapOutputFormatVS
+Id: aiscap-output-format
+Title: "AI Service Output Format"
+Description: "Generic formats of DICOM objects produced by AI services. Extensible: other DICOM object families may be added."
+* include codes from system AIScapOutputFormat
+
+ValueSet: AIScapDicomSopClassVS
+Id: aiscap-dicom-sop-class
+Title: "DICOM SOP Classes for AI Service Outputs"
+Description: "DICOM Storage SOP Classes that AI services commonly return, identified by their SOP Class UID (DICOM PS3.4 Annex B, UIDs registered in PS3.6 Annex A) and coded as URIs (system urn:ietf:rfc:3986, code urn:oid:<UID>). DICOM does not publish a FHIR value set of SOP Classes; this is a local selection. Extensible: any other DICOM SOP Class UID may be used."
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.11 "Basic Text SR Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.22 "Enhanced SR Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.33 "Comprehensive SR Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.34 "Comprehensive 3D SR Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.59 "Key Object Selection Document Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.11.1 "Grayscale Softcopy Presentation State Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.11.2 "Color Softcopy Presentation State Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.11.3 "Pseudo-Color Softcopy Presentation State Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.7 "Secondary Capture Image Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.7.4 "Multi-frame True Color Secondary Capture Image Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.66.4 "Segmentation Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.66.5 "Surface Segmentation Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.30 "Parametric Map Storage"
+* $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.104.1 "Encapsulated PDF Storage"

@@ -20,10 +20,11 @@ classDiagram
 			url, version, title, publisher, description 1..1
 			useContext 1..n focus = modality / anatomy
 			actor.option.typeCanonical 1..1 AIScapDeviceDefinition
-			action.trigger named-event imaging-study-available
+			action.trigger 0..1 named-event imaging-study-available
+			trigger REQUIRED to be listed in CDS Hooks
 			action.selectionBehavior any = alternatives in sub-actions
 			action.input.requirement DataRequirement on ImagingStudy
-			action.output.requirement DataRequirement on ImagingSelection
+			action.output extension dicomSopClass + requirement ImagingSelection
 			rule aisp-1 a DICOM modality in useContext
 			rule aisp-2 each alternative lists series.modality codes
 			rule aisp-3 sub-actions are alternatives
@@ -38,11 +39,12 @@ classDiagram
 			valueFilter extension patient-age
 			same-series rule for series filters
 		}
-		class OutputRequirement {
-			<<DataRequirement>>
-			type = ImagingSelection
-			codeFilter modality e.g. SEG / SR
-			valueFilter instance.sopClass eq SOP Class UID
+		class Output {
+			<<PlanDefinition.action.output>>
+			extension dicomSopClass 1..1
+			coding format e.g. structured-report, segmentation
+			coding sopClassUid optional, urn:oid:...
+			requirement.type = ImagingSelection
 		}
 	}
 
@@ -62,6 +64,12 @@ classDiagram
 			valueQuantity a
 			DICOM Patient's Age 0010,1010
 		}
+		class AIScapDicomSopClass {
+			<<Extension on PlanDefinition.action.output>>
+			coding format 1..1 AIScapOutputFormat
+			coding sopClassUid 0..n AIScapDicomSopClassVS
+			DICOM SOP Class UID 0008,0016
+		}
 	}
 
 	namespace Catalog_and_deployment {
@@ -71,7 +79,6 @@ classDiagram
 			identifier[AIServiceID] 1..1
 			deviceName, deviceVersion 1..1
 			manufacturer 1..1
-			property 1..n summary facts
 		}
 		class AIScapDevice {
 			<<Device>>
@@ -94,9 +101,9 @@ classDiagram
 			<<SearchParameter>>
 			input-code token
 		}
-		class AIScapOutputCode {
+		class AIScapOutputSopClassSearch {
 			<<SearchParameter>>
-			output-code token
+			output-sop-class token
 		}
 		class AIScapCatalogEntry {
 			<<SearchParameter>>
@@ -104,25 +111,42 @@ classDiagram
 		}
 	}
 
+	namespace Examples {
+		class AcmeLungNoduleDetection {
+			<<PlanDefinition instance>>
+			thorax CT up to 2.5 mm, age 18 or older
+			Segmentation + Structured Report
+		}
+		class AcmeHemorrhageDetection {
+			<<PlanDefinition instance>>
+			head CT up to 5 mm OR head MR T2/FLAIR
+			Secondary Capture + Structured Report
+		}
+	}
+
+	AcmeLungNoduleDetection ..|> AIScapPlanDefinition : conforms to
+	AcmeHemorrhageDetection ..|> AIScapPlanDefinition : conforms to
+
 	AIScapPlanDefinition *-- InputRequirement : action.input
-	AIScapPlanDefinition *-- OutputRequirement : action.output
+	AIScapPlanDefinition *-- Output : action.output
 	AIScapPlanDefinition --> AIScapDeviceDefinition : actor.option.typeCanonical
 	InputRequirement ..> AIScapSliceThickness : filter path
 	InputRequirement ..> AIScapMRSequence : filter path
 	InputRequirement ..> AIScapPatientAge : filter path
+	Output ..> AIScapDicomSopClass : extension dicomSopClass
 	AIScapDevice --> AIScapDeviceDefinition : definition
 	AIScapDevice --> DICOMDimseEndpoint : endpoint ext
 	AIScapDevice --> DICOMWebEndpoint : endpoint ext
 	AIScapInputCode ..> InputRequirement : indexes codeFilter codes
-	AIScapOutputCode ..> OutputRequirement : indexes codeFilter codes
+	AIScapOutputSopClassSearch ..> Output : indexes format and SOP Class UID
 	AIScapCatalogEntry ..> AIScapPlanDefinition : searches
 ```
 
 | Artifact | File | Role |
 |---|---|---|
 | `AIScapPlanDefinition` | [discovery.fsh](input/fsh/discovery.fsh) | One AI service: identity, discovery summary (`useContext`), input and output requirements |
-| `AIScapSliceThickness`, `AIScapMRSequence`, `AIScapPatientAge` | [discovery.fsh](input/fsh/discovery.fsh) | Extensions for DICOM attributes `ImagingStudy` lacks, with DICOM mappings |
-| `input-code`, `output-code`, `device-definition` | [discovery.fsh](input/fsh/discovery.fsh) | SearchParameters on `PlanDefinition` |
+| `AIScapSliceThickness`, `AIScapMRSequence`, `AIScapPatientAge`, `AIScapDicomSopClass` | [discovery.fsh](input/fsh/discovery.fsh) | Extensions for DICOM attributes `ImagingStudy` lacks and for the output SOP Class, with DICOM mappings |
+| `input-code`, `output-sop-class`, `device-definition` | [discovery.fsh](input/fsh/discovery.fsh) | SearchParameters on `PlanDefinition` |
 | `AIScapDeviceDefinition` / `AIScapDevice` | [profiles.fsh](input/fsh/profiles.fsh) | Catalog entry / deployed instance |
 | `DICOMDimseEndpoint` / `DICOMWebEndpoint` | [profiles.fsh](input/fsh/profiles.fsh) | DICOM endpoints of deployed instances |
 | Acme examples | [discovery-examples.fsh](input/fsh/discovery-examples.fsh) | Two services, catalog entries, a deployment |
@@ -136,11 +160,11 @@ One `PlanDefinition` (`AIScapPlanDefinition`) per service:
 | Part | Element |
 |---|---|
 | Identity | `url`, `version`, `title`, `publisher`, `description` |
-| Catalog entry | `actor.option.typeCanonical` → `AIScapDeviceDefinition` |
+| Catalog entry | `actor.option.typeCanonical` → `AIScapDeviceDefinition` (product data only; requirements are not repeated there) |
 | Discovery summary | `useContext` code `focus`: modalities (at least one DICOM code, rule `aisp-1`) and anatomy |
 | Input requirements | `action.input.requirement`: `DataRequirement` on `ImagingStudy` |
-| Output description | `action.output.requirement`: `DataRequirement` on `ImagingSelection` |
-| CDS Hooks hook | `action.trigger` named-event `imaging-study-available` |
+| Output description | `action.output`: `extension[dicomSopClass]` + `requirement.type = ImagingSelection` |
+| CDS Hooks hook | `action.trigger` (0..1) named-event `imaging-study-available`. **Optional, but required for the service to be listed in CDS Hooks discovery** |
 
 ### 2.1 Input requirements: filters
 
@@ -161,7 +185,12 @@ All filters of one requirement must hold (AND):
 
 ### 2.2 Output description
 
-`DataRequirement` on `ImagingSelection`: `codeFilter` on `modality` (SEG, SR) and `valueFilter` `eq` on `instance.sopClass` (SOP Class UID).
+Each `action.output` is one DICOM object the service returns:
+
+* `extension[dicomSopClass]` (`aiscap-dicom-sop-class`), a CodeableConcept with
+  * `coding[format]` (1..1): the generic format / SOP Class family, from the `AIScapOutputFormat` code system (`structured-report`, `presentation-state`, `secondary-capture`, `segmentation`, `parametric-map`, `key-object-selection`, `encapsulated-document`);
+  * `coding[sopClassUid]` (0..*): the exact SOP Class UID (`urn:ietf:rfc:3986` / `urn:oid:…`) from `AIScapDicomSopClassVS`. DICOM publishes no FHIR value set of SOP Classes, so this is a local, extensible selection.
+* `requirement.type = ImagingSelection`: FHIR's representation of DICOM SOP instances. It is needed because FHIR requires each output to have a requirement (`pld-1`); no `ImagingSelection` resource is created.
 
 ---
 
@@ -170,10 +199,10 @@ All filters of one requirement must hold (AND):
 | Way | Example | Server setup |
 |---|---|---|
 | Standard search on `useContext` | `PlanDefinition?context-type-value=focus$http://dicom.nema.org/resources/ontology/DCM\|CT` | none |
-| Search on requirement codes (any action level) | `PlanDefinition?input-code=…DCM\|MR`, `?output-code=…DCM\|SEG` | load the SearchParameters |
+| Search on requirement codes (any action level) | `PlanDefinition?input-code=…DCM\|MR`, `?output-sop-class=…aiscap-output-format\|segmentation` | load the SearchParameters |
 | With catalog entry | `…&_include=PlanDefinition:device-definition` | load the SearchParameters; R6 server |
 | Exact check of a study | evaluate the candidate's filters on the study's DICOM attributes | client logic |
-| CDS Hooks discovery | `id`, `title`, `description` from the PlanDefinition; `hook` from `action.trigger` | to be implemented |
+| CDS Hooks discovery | `id`, `title`, `description` from the PlanDefinition; `hook` from `action.trigger`; only services **with** a trigger are listed | to be implemented |
 
 The queries above were verified on a HAPI FHIR R5 server loaded with the examples, including codes inside alternatives (MR, FLAIR, head). Value limits (slice thickness, age) are not searchable.
 
@@ -183,8 +212,8 @@ The queries above were verified on a HAPI FHIR R5 server loaded with the example
 
 | Service | Input | Output |
 |---|---|---|
-| `AcmeLungNoduleDetection` | Thorax CT series up to 2.5 mm; age 18 or older | Segmentation + Comprehensive 3D SR (TID 1500) |
-| `AcmeHemorrhageDetection` | Head CT up to 5 mm **or** head MR T2/FLAIR; age 18 or older | Secondary Capture + Comprehensive SR |
+| `AcmeLungNoduleDetection` | Thorax CT series up to 2.5 mm; age 18 or older | Segmentation + Structured Report |
+| `AcmeHemorrhageDetection` | Head CT up to 5 mm **or** head MR T2/FLAIR; age 18 or older | Secondary Capture + Structured Report |
 
 Catalog entries `AcmeLungNoduleAIService`, `AcmeHemorrhageAIService`; deployment `AcmeHemorrhageDeviceAtHospital` → `AcmeAIDimseEndpoint`.
 
@@ -219,8 +248,7 @@ docker run -d --rm --name hapi -p 8080:8080 -e hapi.fhir.fhir_version=R5 hapipro
 
 ## 7. Open points
 
-* `AIScapDeviceDefinition` still requires input properties that repeat the PlanDefinition requirements.
-* Not yet covered: prior studies, patient sex, contrast, laterality, reconstruction kernel, kVp, SR template (TID 1500).
+* Not yet covered: prior studies, patient sex, contrast, laterality, reconstruction kernel, kVp. Outputs state only the format, not the SR template.
 * Body Part Examined needs the PS3.16 Annex L mapping to SNOMED CT; MR sequence has no standard DICOM code list.
 * The same-series rule and sub-action alternatives are conventions of this guide.
 * CDS Hooks discovery endpoint to be implemented.

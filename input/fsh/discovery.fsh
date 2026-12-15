@@ -64,6 +64,38 @@ Id: dicom
 Title: "DICOM Tag Mapping"
 * -> "Patient's Age (0010,1010), e.g. 064Y; or computed from Patient's Birth Date (0010,0030) and Study Date (0008,0020)"
 
+Extension: AIScapDicomSopClass
+Id: aiscap-dicom-sop-class
+Title: "DICOM SOP Class"
+Description: "DICOM SOP Class of the objects an AI service returns for this output. The generic format (Structured Report, Presentation State, Secondary Capture, Segmentation, ...) is mandatory; the exact SOP Class UID(s) may be added."
+Context: PlanDefinition.action.output
+* value[x] 1..1
+* value[x] only CodeableConcept
+* valueCodeableConcept.coding 1..*
+* valueCodeableConcept.coding ^slicing.discriminator.type = #value
+* valueCodeableConcept.coding ^slicing.discriminator.path = "system"
+* valueCodeableConcept.coding ^slicing.rules = #open
+* valueCodeableConcept.coding contains
+    format 1..1 and
+    sopClassUid 0..*
+* valueCodeableConcept.coding[format] ^short = "Generic format (SOP Class family)"
+* valueCodeableConcept.coding[format].system 1..1
+* valueCodeableConcept.coding[format].system = "http://example.org/CodeSystem/aiscap-output-format"
+* valueCodeableConcept.coding[format].code 1..1
+* valueCodeableConcept.coding[format] from AIScapOutputFormatVS (required)
+* valueCodeableConcept.coding[sopClassUid] ^short = "Exact DICOM SOP Class UID (urn:oid:...)"
+* valueCodeableConcept.coding[sopClassUid].system 1..1
+* valueCodeableConcept.coding[sopClassUid].system = "urn:ietf:rfc:3986"
+* valueCodeableConcept.coding[sopClassUid].code 1..1
+* valueCodeableConcept.coding[sopClassUid] from AIScapDicomSopClassVS (extensible)
+
+Mapping: AIScapDicomSopClassToDICOM
+Source: AIScapDicomSopClass
+Target: "https://dicomstandard.org/current"
+Id: dicom
+Title: "DICOM Tag Mapping"
+* -> "SOP Class UID (0008,0016) of the returned objects; coding[format] groups SOP Classes into the formats of the AIScapOutputFormat code system"
+
 // ============================================================================
 // AI service definition (discovery)
 // ============================================================================
@@ -92,9 +124,9 @@ Description: """Discoverable description of an imaging AI service: who provides 
 * `actor.option.typeCanonical` points to the `AIScapDeviceDefinition` (the catalog entry).
 * `action.input.requirement` describes the required data as filters on `ImagingStudy`: `codeFilter` for codes (modality, body site, MR sequence) and `valueFilter` for values (slice thickness, patient age). DICOM attributes missing from `ImagingStudy` are addressed through the AIScap extensions, e.g. `series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value`. All filters of one requirement whose path starts with `series.` SHALL be satisfied by the **same series**.
 * Alternatives (e.g. *head CT up to 5 mm* **or** *head MR with T2/FLAIR*) are sub-actions of an action with `selectionBehavior = any`; each sub-action holds one complete set of input requirements.
-* `action.output.requirement` describes the produced DICOM objects as filters on `ImagingSelection` (`modality`, `instance.sopClass`).
+* `action.output` describes each DICOM object the service returns: `extension[dicomSopClass]` gives its generic format (Structured Report, Presentation State, Secondary Capture, Segmentation, ...) and optionally the exact SOP Class UID; `requirement.type` is `ImagingSelection`, FHIR's representation of a set of DICOM SOP instances (a requirement is mandatory for an output, rule pld-1).
 * `requirement.profile` is optional and informative: it can carry logic that filters cannot express, but it applies to FHIR data only.
-* `action.trigger` (named-event `imaging-study-available`) names the CDS Hooks hook used when the service is advertised through CDS Hooks discovery."""
+* `action.trigger` is **optional**, but **required for CDS Hooks**: only services whose top-level action has a `named-event` trigger (`imaging-study-available`) are advertised on a CDS Hooks discovery endpoint, with the trigger name as the hook. FHIR search discovery does not need it."""
 * obeys aisp-1 and aisp-2 and aisp-3
 * url 1..1
 * version 1..1
@@ -110,8 +142,9 @@ Description: """Discoverable description of an imaging AI service: who provides 
 * actor.option.typeCanonical 1..1
 * actor.option.typeCanonical only Canonical(AIScapDeviceDefinition)
 * action 1..*
-* action.trigger 1..1
-* action.trigger ^short = "CDS Hooks hook the service is advertised for"
+* action.trigger 0..1
+* action.trigger ^short = "CDS Hooks hook. Optional, but REQUIRED for the service to be advertised via CDS Hooks"
+* action.trigger ^definition = "The CDS Hooks hook this service is advertised for. Optional for FHIR search discovery. A service is only listed on a CDS Hooks discovery endpoint if its top-level action has this named-event trigger; the trigger name becomes the CDS Hooks hook."
 * action.trigger.type = #named-event
 * action.trigger.name 1..1
 * action.trigger.name = "imaging-study-available"
@@ -119,7 +152,12 @@ Description: """Discoverable description of an imaging AI service: who provides 
 * action.input.requirement 1..1
 * action.input.requirement.profile ^short = "Optional, informative profile for logic that filters cannot express"
 * action.output 1..*
+* action.output ^short = "A DICOM object returned by the service"
+* action.output.extension contains AIScapDicomSopClass named dicomSopClass 1..1
+* action.output.extension[dicomSopClass] ^short = "DICOM SOP Class of the returned object: generic format (SR, Presentation State, Secondary Capture, Segmentation, ...) and optional exact SOP Class UID"
 * action.output.requirement 1..1
+* action.output.requirement ^short = "Type ImagingSelection: DICOM SOP instances (no filters needed)"
+* action.output.requirement.type = #ImagingSelection
 
 // ============================================================================
 // Search parameters for discovery
@@ -141,20 +179,20 @@ Usage: #definition
 * expression = "PlanDefinition.repeat(action).input.requirement.codeFilter.code"
 * processingMode = #normal
 
-Instance: AIScapOutputCode
+Instance: AIScapOutputSopClassSearch
 InstanceOf: SearchParameter
-Title: "AI Service output code"
-Description: "Searches AI service definitions by codes in their output data requirements (e.g. produced object modality SEG, SR), at any action level."
+Title: "AI Service output SOP Class"
+Description: "Searches AI service definitions by the DICOM SOP Class of the objects they return: the generic format (e.g. segmentation) or an exact SOP Class UID, at any action level."
 Usage: #definition
-* id = "aiscap-output-code"
-* url = "http://example.org/SearchParameter/aiscap-output-code"
-* name = "AIScapOutputCode"
+* id = "aiscap-output-sop-class"
+* url = "http://example.org/SearchParameter/aiscap-output-sop-class"
+* name = "AIScapOutputSopClass"
 * status = #active
-* description = "Codes in PlanDefinition.action(.action)*.output.requirement.codeFilter.code (e.g. DCM|SEG)."
-* code = #output-code
+* description = "DICOM SOP Class extension on PlanDefinition.action(.action)*.output (generic format code or SOP Class UID)."
+* code = #output-sop-class
 * base = #PlanDefinition
 * type = #token
-* expression = "PlanDefinition.repeat(action).output.requirement.codeFilter.code"
+* expression = "PlanDefinition.repeat(action).output.extension('http://example.org/StructureDefinition/aiscap-dicom-sop-class').value"
 * processingMode = #normal
 
 Instance: AIScapCatalogEntry

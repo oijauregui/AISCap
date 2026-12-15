@@ -24,7 +24,7 @@ Description: "An Endpoint for DICOM DIMSE connections with an AE Title, environm
 
 Profile: AIScapDeviceDefinition
 Parent: DeviceDefinition
-Description: "An AI Service device definition."
+Description: "Catalog entry of an AI service: product identity, manufacturer, version and intended use. The input and output requirements are not repeated here; they are stated in the AIScapPlanDefinition that references this DeviceDefinition."
 * identifier 1..*
 * identifier ^slicing.discriminator.type = #value
 * identifier ^slicing.discriminator.path = "type.text"
@@ -40,39 +40,6 @@ Description: "An AI Service device definition."
 * description 1..1
   * ^short = "Description of what the AI system does"
 * manufacturer 1..1
-* property 1..*
-* property ^slicing.discriminator.type = #value
-* property ^slicing.discriminator.path = "type"
-* property ^slicing.rules = #open
-* property contains
-  inputFormat 1..* and
-  acquisition 1..* and
-  anatomy 1..* and
-  preferredSequence 1..* and
-  priors 1..1 and
-  patientAge 1..1 and
-  patientGender 1..1
-* property[inputFormat].type = AIScapInputProperty#input-format
-* property[inputFormat].value[x] only CodeableConcept
-* property[inputFormat].valueCodeableConcept from http://hl7.org/fhir/ValueSet/mimetypes (required)
-* property[acquisition].type = AIScapInputProperty#acquisition
-* property[acquisition].value[x] only CodeableConcept
-* property[acquisition].valueCodeableConcept from AIScapAcquisitionVS (extensible)
-* property[anatomy].type = AIScapInputProperty#anatomy
-* property[anatomy].value[x] only CodeableConcept
-* property[anatomy].valueCodeableConcept from AIScapAnatomyVS (required)
-* property[preferredSequence].type = AIScapInputProperty#preferred-sequence
-* property[preferredSequence].value[x] only CodeableConcept
-* property[preferredSequence].valueCodeableConcept from AIScapPreferredSequenceVS (extensible)
-* property[priors].type = AIScapInputProperty#priors
-* property[priors].value[x] only boolean
-* property[patientAge].type = AIScapInputProperty#patient-age
-* property[patientAge].value[x] only Quantity
-* property[patientAge].valueQuantity.system = "http://unitsofmeasure.org" (exactly)
-* property[patientAge].valueQuantity.code = #a (exactly)
-* property[patientGender].type = AIScapInputProperty#patient-gender
-* property[patientGender].value[x] only CodeableConcept
-* property[patientGender].valueCodeableConcept from http://hl7.org/fhir/ValueSet/administrative-gender (required)
 
 Profile: AIScapDevice
 Parent: Device

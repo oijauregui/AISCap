@@ -10,10 +10,11 @@ classDiagram
 			url, version, title, publisher, description 1..1
 			useContext 1..n focus = modality / anatomy
 			actor.option.typeCanonical 1..1 AIScapDeviceDefinition
-			action.trigger named-event imaging-study-available
+			action.trigger 0..1 named-event imaging-study-available
+			trigger REQUIRED to be listed in CDS Hooks
 			action.selectionBehavior any = alternatives in sub-actions
 			action.input.requirement DataRequirement on ImagingStudy
-			action.output.requirement DataRequirement on ImagingSelection
+			action.output extension dicomSopClass + requirement ImagingSelection
 			rule aisp-1 a DICOM modality in useContext
 			rule aisp-2 each alternative lists series.modality codes
 			rule aisp-3 sub-actions are alternatives
@@ -28,11 +29,12 @@ classDiagram
 			valueFilter extension patient-age
 			same-series rule for series filters
 		}
-		class OutputRequirement {
-			<<DataRequirement>>
-			type = ImagingSelection
-			codeFilter modality e.g. SEG / SR
-			valueFilter instance.sopClass eq SOP Class UID
+		class Output {
+			<<PlanDefinition.action.output>>
+			extension dicomSopClass 1..1
+			coding format e.g. structured-report, segmentation
+			coding sopClassUid optional, urn:oid:...
+			requirement.type = ImagingSelection
 		}
 	}
 
@@ -52,6 +54,12 @@ classDiagram
 			valueQuantity a
 			DICOM Patient's Age 0010,1010
 		}
+		class AIScapDicomSopClass {
+			<<Extension on PlanDefinition.action.output>>
+			coding format 1..1 AIScapOutputFormat
+			coding sopClassUid 0..n AIScapDicomSopClassVS
+			DICOM SOP Class UID 0008,0016
+		}
 	}
 
 	namespace Catalog_and_deployment {
@@ -61,7 +69,6 @@ classDiagram
 			identifier[AIServiceID] 1..1
 			deviceName, deviceVersion 1..1
 			manufacturer 1..1
-			property 1..n summary facts
 		}
 		class AIScapDevice {
 			<<Device>>
@@ -84,9 +91,9 @@ classDiagram
 			<<SearchParameter>>
 			input-code token
 		}
-		class AIScapOutputCode {
+		class AIScapOutputSopClassSearch {
 			<<SearchParameter>>
-			output-code token
+			output-sop-class token
 		}
 		class AIScapCatalogEntry {
 			<<SearchParameter>>
@@ -94,35 +101,57 @@ classDiagram
 		}
 	}
 
+	namespace Examples {
+		class AcmeLungNoduleDetection {
+			<<PlanDefinition instance>>
+			thorax CT up to 2.5 mm, age 18 or older
+			Segmentation + Structured Report
+		}
+		class AcmeHemorrhageDetection {
+			<<PlanDefinition instance>>
+			head CT up to 5 mm OR head MR T2/FLAIR
+			Secondary Capture + Structured Report
+		}
+	}
+
+	AcmeLungNoduleDetection ..|> AIScapPlanDefinition : conforms to
+	AcmeHemorrhageDetection ..|> AIScapPlanDefinition : conforms to
+
 	AIScapPlanDefinition *-- InputRequirement : action.input
-	AIScapPlanDefinition *-- OutputRequirement : action.output
+	AIScapPlanDefinition *-- Output : action.output
 	AIScapPlanDefinition --> AIScapDeviceDefinition : actor.option.typeCanonical
 	InputRequirement ..> AIScapSliceThickness : filter path
 	InputRequirement ..> AIScapMRSequence : filter path
 	InputRequirement ..> AIScapPatientAge : filter path
+	Output ..> AIScapDicomSopClass : extension dicomSopClass
 	AIScapDevice --> AIScapDeviceDefinition : definition
 	AIScapDevice --> DICOMDimseEndpoint : endpoint ext
 	AIScapDevice --> DICOMWebEndpoint : endpoint ext
 	AIScapInputCode ..> InputRequirement : indexes codeFilter codes
-	AIScapOutputCode ..> OutputRequirement : indexes codeFilter codes
+	AIScapOutputSopClassSearch ..> Output : indexes format and SOP Class UID
 	AIScapCatalogEntry ..> AIScapPlanDefinition : searches
 
 	click AIScapPlanDefinition href "StructureDefinition-aiscap-plan-definition.html" "AIScapPlanDefinition profile"
 	click InputRequirement href "walkthrough.html#11-input-requirements-filters-on-imagingstudy" "Input requirements"
-	click OutputRequirement href "walkthrough.html#13-output-description-filters-on-imagingselection" "Output description"
+	click Output href "walkthrough.html#13-output-description-dicom-sop-class-of-the-returned-objects" "Output description"
 	click AIScapSliceThickness href "StructureDefinition-aiscap-slice-thickness.html" "Series Slice Thickness extension"
 	click AIScapMRSequence href "StructureDefinition-aiscap-mr-sequence.html" "Series MR Sequence extension"
 	click AIScapPatientAge href "StructureDefinition-aiscap-patient-age.html" "Patient Age at Study extension"
+	click AIScapDicomSopClass href "StructureDefinition-aiscap-dicom-sop-class.html" "DICOM SOP Class extension"
 	click AIScapDeviceDefinition href "StructureDefinition-AIScapDeviceDefinition.html" "AIScapDeviceDefinition profile"
 	click AIScapDevice href "StructureDefinition-AIScapDevice.html" "AIScapDevice profile"
 	click DICOMDimseEndpoint href "StructureDefinition-DICOMDimseEndpoint.html" "DICOMDimseEndpoint profile"
 	click DICOMWebEndpoint href "StructureDefinition-DICOMWebEndpoint.html" "DICOMWebEndpoint profile"
 	click AIScapInputCode href "SearchParameter-aiscap-input-code.html" "input-code SearchParameter"
-	click AIScapOutputCode href "SearchParameter-aiscap-output-code.html" "output-code SearchParameter"
+	click AIScapOutputSopClassSearch href "SearchParameter-aiscap-output-sop-class.html" "output-sop-class SearchParameter"
 	click AIScapCatalogEntry href "SearchParameter-aiscap-catalog-entry.html" "device-definition SearchParameter"
+	click AcmeLungNoduleDetection href "PlanDefinition-AcmeLungNoduleDetection.html" "Example: Acme Lung Nodule Detection"
+	click AcmeHemorrhageDetection href "PlanDefinition-AcmeHemorrhageDetection.html" "Example: Acme Intracranial Hemorrhage Detection"
 ```
 
 Click a box to open the profile, extension, search parameter or explanation. See the [Walkthrough](walkthrough.html) for how services are defined and discovered.
+
+> **`action.trigger` is optional, but required for CDS Hooks.** A service is only advertised on a CDS Hooks discovery endpoint if its top-level action has the `named-event` trigger `imaging-study-available`; the trigger name becomes the CDS Hooks hook. Discovery through FHIR search does not need it. See [CDS Hooks](cds-hooks.html).
 
 <!-- The IG template renders Mermaid in a sandboxed iframe, where relative links cannot resolve.
      Rendering this page's diagrams inline (securityLevel 'loose') makes the click links work. -->
@@ -146,35 +175,8 @@ classDiagram
 		deviceName 1..1
 		description 1..1
 		manufacturer 1..1
-		property 1..*
 	}
 	DeviceDefinition <|-- AIScapDeviceDefinition
-
-	class DeviceDefinitionProperty {
-		type CodeableConcept
-		value[x] typed by property slice
-	}
-	AIScapDeviceDefinition "1" *-- "1..*" DeviceDefinitionProperty : property
-
-	class AIScapInputProperty {
-		input-format
-		acquisition
-		anatomy
-		preferred-sequence
-		priors
-		patient-age
-		patient-gender
-	}
-	DeviceDefinitionProperty ..> AIScapInputProperty : type code
-
-	class AIScapPropertyValueSets {
-		acquisition DICOM CID 29
-		anatomy DICOM CID 4
-		preferred sequence local extensible set
-		input format FHIR MIME types
-		patient gender FHIR administrative gender
-	}
-	AIScapDeviceDefinition ..> AIScapPropertyValueSets : property value bindings
 
 	class Device {
 		FHIR resource
@@ -259,23 +261,61 @@ classDiagram
 		payload application/dicom
 	}
 	PACSArchiveDICOMWebEndpoint ..> DICOMWebEndpoint : InstanceOf
+
+	class AcmeHemorrhageAIService {
+		example instance
+		Acme Intracranial Hemorrhage Detection 1.4.0
+	}
+	AcmeHemorrhageAIService ..> AIScapDeviceDefinition : InstanceOf
+
+	class AcmeLungNoduleAIService {
+		example instance
+		Acme Lung Nodule Detection 2.1.0
+	}
+	AcmeLungNoduleAIService ..> AIScapDeviceDefinition : InstanceOf
+
+	class AcmeHemorrhageDeviceAtHospital {
+		example instance
+		deployed at Example Hospital
+	}
+	AcmeHemorrhageDeviceAtHospital ..> AIScapDevice : InstanceOf
+
+	class AcmeAIDimseEndpoint {
+		example instance
+		AE Title ACME_AI
+		address dicom://10.20.30.50:104
+	}
+	AcmeAIDimseEndpoint ..> DICOMDimseEndpoint : InstanceOf
+	AcmeHemorrhageDeviceAtHospital --> AcmeAIDimseEndpoint : endpoint
+	AcmeHemorrhageDeviceAtHospital --> AcmeHemorrhageAIService : definition
+
+	click DeviceDefinition href "https://build.fhir.org/devicedefinition.html" "FHIR DeviceDefinition resource"
+	click Device href "https://build.fhir.org/device.html" "FHIR Device resource"
+	click Endpoint href "https://build.fhir.org/endpoint.html" "FHIR Endpoint resource"
+	click AIScapDeviceDefinition href "StructureDefinition-AIScapDeviceDefinition.html" "AIScapDeviceDefinition profile"
+	click AIScapDevice href "StructureDefinition-AIScapDevice.html" "AIScapDevice profile"
+	click AIScapEndpointReference href "StructureDefinition-aiscap-endpoint-reference.html" "AIScapEndpointReference extension"
+	click DICOMDimseEndpoint href "StructureDefinition-DICOMDimseEndpoint.html" "DICOMDimseEndpoint profile"
+	click DICOMWebEndpoint href "StructureDefinition-DICOMWebEndpoint.html" "DICOMWebEndpoint profile"
+	click DICOMEndpointConnectionType href "CodeSystem-dicom-endpoint-connection-type.html" "DICOM Endpoint Connection Type code system"
+	click DICOMWebConnectionTypeVS href "ValueSet-dicomweb-connection-type.html" "DICOMweb connection type value set"
+	click DICOMEndpointIPAddress href "StructureDefinition-dicom-endpoint-ip-address.html" "DICOM Endpoint IP Address extension"
+	click DICOMEndpointPort href "StructureDefinition-dicom-endpoint-port.html" "DICOM Endpoint Port extension"
+	click PACSArchiveDimseEndpoint href "Endpoint-PACSArchiveDimseEndpoint.html" "Example: PACS archive DIMSE endpoint"
+	click PACSArchiveDICOMWebEndpoint href "Endpoint-PACSArchiveDICOMWebEndpoint.html" "Example: PACS archive DICOMweb endpoint"
+	click AcmeHemorrhageAIService href "DeviceDefinition-AcmeHemorrhageAIService.html" "Example: Acme hemorrhage catalog entry"
+	click AcmeLungNoduleAIService href "DeviceDefinition-AcmeLungNoduleAIService.html" "Example: Acme lung nodule catalog entry"
+	click AcmeHemorrhageDeviceAtHospital href "Device-AcmeHemorrhageDeviceAtHospital.html" "Example: deployed hemorrhage service"
+	click AcmeAIDimseEndpoint href "Endpoint-AcmeAIDimseEndpoint.html" "Example: Acme AI DIMSE endpoint"
 ```
 
-The `AIScapDeviceDefinition` property slices constrain input values as follows:
+Click a box to open the FHIR resource, profile, extension, terminology or example instance.
 
-| Property | Value type | Constraint |
-| --- | --- | --- |
-| Input format | `CodeableConcept` | Required MIME type |
-| Acquisition | `CodeableConcept` | Extensible binding to DICOM CID 29 acquisition modality |
-| Anatomy | `CodeableConcept` | Required binding to DICOM CID 4 Anatomic Region |
-| Preferred sequence | `CodeableConcept` | Extensible local sequence terminology; DICOM pulse-sequence names may be vendor-specific |
-| Priors | `boolean` | Whether prior studies are required |
-| Patient age | `Quantity` | UCUM years (`a`) |
-| Patient gender | `CodeableConcept` | Required administrative-gender code |
+The `AIScapDeviceDefinition` is the catalog entry (product identity, manufacturer, version, intended use). It does not repeat the input or output requirements; those are stated only in the `AIScapPlanDefinition`.
 
 `Device` has no native Endpoint reference in the selected FHIR R6 snapshot, so `AIScapDevice` uses the `AIScapEndpointReference` extension to reference either endpoint profile. `Device.definition` is constrained to the `AIScapDeviceDefinition` DeviceDefinition profile.
 
-`DICOMWebEndpoint` uses the standard FHIR Endpoint Connection Type codes for QIDO-RS, WADO-RS, STOW-RS, and WADO-URI. DICOMweb payload media types are carried in `Endpoint.payload.mimeType`; MIME types and administrative gender reuse their standard FHIR ValueSets. Patient age and prior-study requirements remain a UCUM `Quantity` and boolean, respectively, so they do not need ValueSets.
+`DICOMWebEndpoint` uses the standard FHIR Endpoint Connection Type codes for QIDO-RS, WADO-RS, STOW-RS, and WADO-URI. DICOMweb payload media types are carried in `Endpoint.payload.mimeType`.
 
 ### AI service discovery
 
@@ -284,11 +324,13 @@ Each AI service is an `AIScapPlanDefinition`; its catalog entry is an `AIScapDev
 * `useContext` (code `focus`) lists accepted modalities and anatomy, searchable with the standard `context-type-value` / `context` parameters.
 * `action.input.requirement` is a `DataRequirement` on `ImagingStudy` with `codeFilter`s (modality, body site, MR sequence) and `valueFilter`s (slice thickness, patient age). DICOM attributes missing from `ImagingStudy` are extensions, referenced in filter paths with `extension('url')`. Filters on `series.*` apply to the same series.
 * Alternatives are sub-actions of an action with `selectionBehavior = any`.
-* `action.output.requirement` is a `DataRequirement` on `ImagingSelection` with a `codeFilter` on `modality` and a `valueFilter` on `instance.sopClass`.
+* `action.output` is one DICOM object the service returns: `extension[dicomSopClass]` gives its generic format (Structured Report, Presentation State, Secondary Capture, Segmentation, ...) and optionally the exact SOP Class UID; `requirement.type` is `ImagingSelection` (DICOM SOP instances), required by FHIR rule `pld-1`.
 
-Custom SearchParameters on `PlanDefinition`: `input-code`, `output-code` (codes of input/output `codeFilter`s at any action level) and `device-definition`.
+* `action.trigger` (named-event `imaging-study-available`) is optional, but **required for the service to be advertised via CDS Hooks**.
+
+Custom SearchParameters on `PlanDefinition`: `input-code` (codes of input `codeFilter`s), `output-sop-class` (output format codes and SOP Class UIDs), both at any action level, and `device-definition`.
 
 | Example service | Input | Output |
 | --- | --- | --- |
-| `AcmeLungNoduleDetection` | Thorax CT series up to 2.5 mm; age 18 or older | Segmentation + TID 1500 SR |
-| `AcmeHemorrhageDetection` | Head CT up to 5 mm **or** head MR T2/FLAIR; age 18 or older | Secondary Capture + Comprehensive SR |
+| `AcmeLungNoduleDetection` | Thorax CT series up to 2.5 mm; age 18 or older | Segmentation + Structured Report |
+| `AcmeHemorrhageDetection` | Head CT up to 5 mm **or** head MR T2/FLAIR; age 18 or older | Secondary Capture + Structured Report |

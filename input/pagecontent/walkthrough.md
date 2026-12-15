@@ -12,9 +12,9 @@ flowchart LR
   DD["DeviceDefinition<br/>AIScapDeviceDefinition<br/>manufacturer, version, regulatory, intended use"]
   DEV["Device<br/>AIScapDevice"]
   EP["Endpoint<br/>DICOM DIMSE / DICOMweb"]
-  ACT["action<br/>trigger imaging-study-available"]
+  ACT["action<br/>trigger imaging-study-available<br/>(optional; required for CDS Hooks)"]
   IN["input.requirement<br/>type ImagingStudy<br/>codeFilter + valueFilter"]
-  OUT["output.requirement<br/>type ImagingSelection<br/>codeFilter + valueFilter"]
+  OUT["output<br/>extension dicomSopClass: SR, PR, SC, SEG, ...<br/>requirement.type ImagingSelection"]
   PD -- "actor.option.typeCanonical" --> DD
   DEV -- "definition" --> DD
   DEV -- "endpoint extension" --> EP
@@ -26,12 +26,14 @@ flowchart LR
 | Part | Element | Content |
 | --- | --- | --- |
 | Identity | `url`, `version`, `title`, `publisher`, `description`, `status` | Who provides the service and what it does |
-| Catalog entry | `actor.option.typeCanonical` → `AIScapDeviceDefinition` | Product data: manufacturer, version, intended use, identifiers |
+| Catalog entry | `actor.option.typeCanonical` → `AIScapDeviceDefinition` | Product data: manufacturer, version, intended use, identifiers. Requirements are not repeated there |
 | Discovery summary | `useContext` (code `focus`) | Accepted modalities (DICOM codes, at least one: rule `aisp-1`) and anatomy (SNOMED CT) |
 | Input requirements | `action.input.requirement` | Filters on `ImagingStudy` (section 1.1) |
-| Output description | `action.output.requirement` | Filters on `ImagingSelection` (section 1.3) |
-| CDS Hooks hook | `action.trigger` | `named-event` `imaging-study-available` |
+| Output description | `action.output` | DICOM SOP Class of each returned object (format + optional UID), in `extension[dicomSopClass]` (section 1.3) |
+| CDS Hooks hook | `action.trigger` (0..1) | `named-event` `imaging-study-available`. **Optional, but required for CDS Hooks** (see below) |
 | Deployment | `Device.definition` → `DeviceDefinition`; `Device` → `Endpoint` | A deployed instance and its DICOM endpoints (optional) |
+
+> **`action.trigger` is optional, but required for CDS Hooks.** Leave it out if the service only needs to be found through FHIR search. Add it (`type = named-event`, `name = imaging-study-available`, on the top-level action) if the service must be advertised on a CDS Hooks discovery endpoint: services without it are not listed there, and the trigger name becomes the CDS Hooks hook.
 
 #### 1.1 Input requirements: filters on ImagingStudy
 
@@ -80,14 +82,34 @@ Every action without sub-actions must list its accepted modalities as `series.mo
 
 Logic that cannot be written as alternatives of AND-filters can be added as an optional `requirement.profile` (a FHIR profile with invariants). It is informative only: it applies to FHIR data, not to the DICOM data the service receives. See [Input Conditions](input-conditions.html).
 
-#### 1.3 Output description: filters on ImagingSelection
+#### 1.3 Output description: DICOM SOP Class of the returned objects
 
-Each output is a `DataRequirement` with `type = ImagingSelection`:
+Each `action.output` is one DICOM object the service returns. Its kind is stated in the [DICOM SOP Class](StructureDefinition-aiscap-dicom-sop-class.html) extension on the output, as a CodeableConcept with:
 
-| Filter | Path | DICOM attribute |
-| --- | --- | --- |
-| `codeFilter` | `modality` (e.g. `DCM#SEG`, `DCM#SR`) | Modality (0008,0060) of the produced series |
-| `valueFilter` `eq` (string) | `instance.sopClass` (e.g. `urn:oid:1.2.840.10008.5.1.4.1.1.66.4`) | SOP Class UID (0008,0016) |
+* **`coding[format]` (mandatory):** the generic format, i.e. the SOP Class family, from [AIScapOutputFormat](CodeSystem-aiscap-output-format.html). This is what clients search on.
+* **`coding[sopClassUid]` (optional):** the exact SOP Class UID, coded as `urn:ietf:rfc:3986` / `urn:oid:<UID>`, from [AIScapDicomSopClassVS](ValueSet-aiscap-dicom-sop-class.html) (extensible).
+
+```
+action.output
+  extension[dicomSopClass]
+    coding[format]       = AIScapOutputFormat#structured-report
+    coding[sopClassUid]  = urn:ietf:rfc:3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.33  (Comprehensive SR Storage)
+  requirement.type       = ImagingSelection
+```
+
+`requirement.type = ImagingSelection` says "DICOM SOP instances": `ImagingSelection` is FHIR's representation of a selection of DICOM instances, so it maps directly to the returned DICOM objects. No `ImagingSelection` resource is ever created. The requirement is needed only because FHIR requires every output to have one (rule `pld-1`).
+
+| Format (`coding[format]`) | SOP Classes in AIScapDicomSopClassVS (`coding[sopClassUid]`) |
+| --- | --- |
+| `structured-report` | Basic Text SR (…88.11), Enhanced SR (…88.22), Comprehensive SR (…88.33), Comprehensive 3D SR (…88.34) |
+| `presentation-state` | Grayscale (…11.1), Color (…11.2), Pseudo-Color (…11.3) Softcopy Presentation State |
+| `secondary-capture` | Secondary Capture Image (…7), Multi-frame True Color Secondary Capture (…7.4) |
+| `segmentation` | Segmentation (…66.4), Surface Segmentation (…66.5) |
+| `parametric-map` | Parametric Map (…30) |
+| `key-object-selection` | Key Object Selection Document (…88.59) |
+| `encapsulated-document` | Encapsulated PDF (…104.1) |
+
+UIDs abbreviated: `…` = `1.2.840.10008.5.1.4.1.1.`. DICOM does not publish a FHIR code system or value set of SOP Classes (none in the `fhir.dicom` package, FHIR core or HL7 terminology), so AIScapDicomSopClassVS is a local selection of SOP Class UIDs from DICOM PS3.4 / PS3.6. The SR template (e.g. TID 1500) and the content (e.g. which findings) are not part of the output description.
 
 ### 2. How AI services are discovered
 
@@ -102,29 +124,29 @@ The service definitions are stored on a FHIR server (a registry). A client searc
 | Services by vendor | `PlanDefinition?publisher=Acme` |
 | All AI services | `PlanDefinition?_profile=http://example.org/StructureDefinition/aiscap-plan-definition` (if instances declare `meta.profile`) |
 
-**b) Search on the requirements** with this guide's SearchParameters (to be loaded on the server). They index the codes of input and output `codeFilter`s at any action level, including alternatives:
+**b) Search on the requirements** with this guide's SearchParameters (to be loaded on the server). `input-code` indexes the codes of the input `codeFilter`s and `output-sop-class` the output formats and SOP Class UIDs, at any action level, including alternatives:
 
 | Question | Query |
 | --- | --- |
 | Input requirement includes MR | `PlanDefinition?input-code=http://dicom.nema.org/resources/ontology/DCM\|MR` |
 | Accepts FLAIR series | `PlanDefinition?input-code=http://example.org/CodeSystem/aiscap-preferred-sequence\|flair` |
-| Produces a Segmentation | `PlanDefinition?output-code=http://dicom.nema.org/resources/ontology/DCM\|SEG` |
-| CT in, Segmentation out | `PlanDefinition?input-code=…\|CT&output-code=…\|SEG` |
+| Produces a Segmentation | `PlanDefinition?output-sop-class=http://example.org/CodeSystem/aiscap-output-format\|segmentation` |
+| Produces Comprehensive SR (exact SOP Class) | `PlanDefinition?output-sop-class=urn:ietf:rfc:3986\|urn:oid:1.2.840.10008.5.1.4.1.1.88.33` |
+| CT in, Segmentation out | `PlanDefinition?input-code=…DCM\|CT&output-sop-class=…aiscap-output-format\|segmentation` |
 | Service with its catalog entry | `PlanDefinition?…&_include=PlanDefinition:device-definition` |
 
 These queries were run on a HAPI FHIR R5 server loaded with the examples and return the expected services (R6 server: not yet available).
 
 **c) Exact check against a study.** Search narrows candidates by code. To decide whether a given study is suitable, the client evaluates the candidate's filters on the study's DICOM attributes (same-series rule, alternatives, comparisons). Value limits (slice thickness, age) are not searchable; they are checked in this step.
 
-**CDS Hooks.** A service can also be advertised on a CDS Hooks discovery endpoint: `id`, `title`, `description` come from the PlanDefinition and `hook` from `action.trigger`. See [CDS Hooks](cds-hooks.html).
+**CDS Hooks.** A service can also be advertised on a CDS Hooks discovery endpoint: `id`, `title`, `description` come from the PlanDefinition and `hook` from `action.trigger`. **Only services with an `action.trigger` are listed**; the trigger is optional in the profile, so add it to every service that must appear in CDS Hooks. See [CDS Hooks](cds-hooks.html).
 
 **Deployment and endpoint.** From a chosen service: `DeviceDefinition` (via `actor`) → deployed `Device?definition=<DeviceDefinition url>` → its `Endpoint`s (Device endpoint extension).
 
 ### 3. Open points
 
-* **Catalog duplication.** `AIScapDeviceDefinition` still requires input properties (acquisition, anatomy, patient age, preferred sequence, …) that repeat the PlanDefinition requirements. Make them optional or remove them, and keep the DeviceDefinition for product and regulatory data.
 * **Requirements not covered yet:** prior studies (a second ImagingStudy input?), patient sex (Patient's Sex (0010,0040)), contrast, laterality, reconstruction kernel, kVp. Each needs an extension (or a native element) and a DICOM mapping.
-* **SR template.** "TID 1500" cannot be expressed on `ImagingSelection`; an extension or a code on the output requirement is needed.
+* **Output detail.** Outputs state only the format (SR, Presentation State, Secondary Capture, ...). If the SR template (e.g. TID 1500) or the produced findings matter for discovery, they need an additional extension.
 * **Terminology for body site and MR sequence.** Body Part Examined is a code string, not SNOMED CT; the PS3.16 Annex L mapping must be applied. MR sequence has no standard DICOM code list; the local code system needs agreement.
 * **Searching on value limits.** "Services that accept 3 mm slices" is not searchable; it is checked per candidate (2c).
 * **Same-series rule and alternatives** are conventions of this guide; generic FHIR tools do not know them.

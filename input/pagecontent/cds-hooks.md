@@ -1,13 +1,15 @@
 {% raw %}
 AI service definitions (`AIScapPlanDefinition`) can also be advertised on a **CDS Hooks discovery endpoint** (`GET {base}/cds-services`). The mapping follows the [Clinical Reasoning module](https://hl7.org/fhir/clinicalreasoning-cds-on-fhir.html): a CDS service corresponds to a PlanDefinition and its hook to `action.trigger`.
 
+> **Prerequisite: `action.trigger`.** In `AIScapPlanDefinition` the trigger is optional (0..1). A service is only advertised through CDS Hooks if its top-level action has `action.trigger` with `type = named-event` and `name = imaging-study-available`. Services without it can still be found through FHIR search, but do not appear on the CDS Hooks discovery endpoint.
+
 ### Mapping
 
 ```mermaid
 flowchart LR
   subgraph PD["PlanDefinition (AIScapPlanDefinition)"]
     ID["id, title, description"]
-    TR["action.trigger<br/>named-event: imaging-study-available"]
+    TR["action.trigger (required here)<br/>named-event: imaging-study-available"]
     IN["action(.action).input.requirement<br/>ImagingStudy filters"]
   end
   subgraph DISC["GET /cds-services"]
@@ -24,7 +26,7 @@ flowchart LR
 | --- | --- |
 | `id` | `PlanDefinition.id` |
 | `title`, `description` | `PlanDefinition.title`, `PlanDefinition.description` |
-| `hook` | `action.trigger.name` (`named-event`), i.e. `imaging-study-available` |
+| `hook` | `action.trigger.name` (`named-event`), i.e. `imaging-study-available`; **no trigger = not listed** |
 | `prefetch` (optional) | e.g. `ImagingStudy?patient=Patient/{{context.patientId}}&modality={codes}` from the `series.modality` filters of the input requirements |
 | `usageRequirements` (optional) | Human-readable summary of the input requirements |
 

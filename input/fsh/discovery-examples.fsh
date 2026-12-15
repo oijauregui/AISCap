@@ -1,3 +1,4 @@
+Alias: $RFC3986 = urn:ietf:rfc:3986
 Alias: $DCM = http://dicom.nema.org/resources/ontology/DCM
 Alias: $SCT = http://snomed.info/sct
 Alias: $UsageContextType = http://terminology.hl7.org/CodeSystem/usage-context-type
@@ -30,13 +31,6 @@ Usage: #example
 * deviceVersion.value = "2.1.0"
 * description = "Detects and segments pulmonary nodules on chest CT."
 * manufacturer = Reference(AcmeImagingAI)
-* property[inputFormat].valueCodeableConcept = urn:ietf:bcp:13#application/dicom
-* property[acquisition].valueCodeableConcept = $DCM#CT "Computed Tomography"
-* property[anatomy].valueCodeableConcept = $SCT#816094009 "Thoracic cross-sectional segment of trunk"
-* property[preferredSequence].valueCodeableConcept.text = "Not applicable (CT)"
-* property[priors].valueBoolean = false
-* property[patientAge].valueQuantity = 18 'a' "years"
-* property[patientGender].valueCodeableConcept = http://hl7.org/fhir/administrative-gender#unknown
 * guideline.intendedUse = "Detection and segmentation of pulmonary nodules."
 
 Instance: AcmeHemorrhageAIService
@@ -55,14 +49,6 @@ Usage: #example
 * deviceVersion.value = "1.4.0"
 * description = "Triage of intracranial hemorrhage on head CT or brain MR."
 * manufacturer = Reference(AcmeImagingAI)
-* property[inputFormat].valueCodeableConcept = urn:ietf:bcp:13#application/dicom
-* property[acquisition][0].valueCodeableConcept = $DCM#CT "Computed Tomography"
-* property[acquisition][1].valueCodeableConcept = $DCM#MR "Magnetic Resonance"
-* property[anatomy].valueCodeableConcept = $SCT#69536005 "Head"
-* property[preferredSequence].valueCodeableConcept = AIScapPreferredSequence#t2-weighted
-* property[priors].valueBoolean = false
-* property[patientAge].valueQuantity = 18 'a' "years"
-* property[patientGender].valueCodeableConcept = http://hl7.org/fhir/administrative-gender#unknown
 * guideline.intendedUse = "Triage support for suspected intracranial hemorrhage."
 
 // Deployed instance and its DICOM endpoint (Device.definition -> AIScapDeviceDefinition)
@@ -133,21 +119,14 @@ Usage: #example
 * action[0].input[0].requirement.valueFilter[1].path = "extension('http://example.org/StructureDefinition/aiscap-patient-age').value"
 * action[0].input[0].requirement.valueFilter[1].comparator = #ge
 * action[0].input[0].requirement.valueFilter[1].valueQuantity = 18 'a' "years"
-* action[0].output[0].title = "Nodule segmentation (DICOM Segmentation)"
+* action[0].output[0].title = "Nodule segmentation"
 * action[0].output[0].requirement.type = #ImagingSelection
-* action[0].output[0].requirement.codeFilter[0].path = "modality"
-* action[0].output[0].requirement.codeFilter[0].code = $DCM#SEG "Segmentation"
-* action[0].output[0].requirement.valueFilter[0].path = "instance.sopClass"
-* action[0].output[0].requirement.valueFilter[0].comparator = #eq
-* action[0].output[0].requirement.valueFilter[0].valueString = "urn:oid:1.2.840.10008.5.1.4.1.1.66.4"
-* action[0].output[1].title = "Nodule measurement report (Comprehensive 3D SR, TID 1500)"
+* action[0].output[0].extension[dicomSopClass].valueCodeableConcept.coding[format] = AIScapOutputFormat#segmentation "Segmentation"
+* action[0].output[0].extension[dicomSopClass].valueCodeableConcept.coding[sopClassUid] = $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.66.4 "Segmentation Storage"
+* action[0].output[1].title = "Nodule measurement report"
 * action[0].output[1].requirement.type = #ImagingSelection
-* action[0].output[1].requirement.codeFilter[0].path = "modality"
-* action[0].output[1].requirement.codeFilter[0].code = $DCM#SR "Structured Report Document"
-* action[0].output[1].requirement.valueFilter[0].path = "instance.sopClass"
-* action[0].output[1].requirement.valueFilter[0].comparator = #eq
-* action[0].output[1].requirement.valueFilter[0].valueString = "urn:oid:1.2.840.10008.5.1.4.1.1.88.34"
-
+* action[0].output[1].extension[dicomSopClass].valueCodeableConcept.coding[format] = AIScapOutputFormat#structured-report "DICOM Structured Report"
+* action[0].output[1].extension[dicomSopClass].valueCodeableConcept.coding[sopClassUid] = $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.34 "Comprehensive 3D SR Storage"
 // ============================================================================
 // Service 2: intracranial hemorrhage detection
 // Two alternative input sets (sub-actions, selectionBehavior = any):
@@ -213,15 +192,11 @@ Usage: #example
 * action[0].action[1].input[0].requirement.valueFilter[0].comparator = #ge
 * action[0].action[1].input[0].requirement.valueFilter[0].valueQuantity = 18 'a' "years"
 // --- outputs (same for both alternatives) ---
-* action[0].output[0].title = "Hemorrhage overlay (Secondary Capture)"
+* action[0].output[0].title = "Hemorrhage overlay"
 * action[0].output[0].requirement.type = #ImagingSelection
-* action[0].output[0].requirement.valueFilter[0].path = "instance.sopClass"
-* action[0].output[0].requirement.valueFilter[0].comparator = #eq
-* action[0].output[0].requirement.valueFilter[0].valueString = "urn:oid:1.2.840.10008.5.1.4.1.1.7"
-* action[0].output[1].title = "Triage report (Comprehensive SR)"
+* action[0].output[0].extension[dicomSopClass].valueCodeableConcept.coding[format] = AIScapOutputFormat#secondary-capture "Secondary Capture"
+* action[0].output[0].extension[dicomSopClass].valueCodeableConcept.coding[sopClassUid] = $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.7 "Secondary Capture Image Storage"
+* action[0].output[1].title = "Triage report"
 * action[0].output[1].requirement.type = #ImagingSelection
-* action[0].output[1].requirement.codeFilter[0].path = "modality"
-* action[0].output[1].requirement.codeFilter[0].code = $DCM#SR "Structured Report Document"
-* action[0].output[1].requirement.valueFilter[0].path = "instance.sopClass"
-* action[0].output[1].requirement.valueFilter[0].comparator = #eq
-* action[0].output[1].requirement.valueFilter[0].valueString = "urn:oid:1.2.840.10008.5.1.4.1.1.88.33"
+* action[0].output[1].extension[dicomSopClass].valueCodeableConcept.coding[format] = AIScapOutputFormat#structured-report "DICOM Structured Report"
+* action[0].output[1].extension[dicomSopClass].valueCodeableConcept.coding[sopClassUid] = $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.33 "Comprehensive SR Storage"
