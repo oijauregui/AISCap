@@ -54,7 +54,7 @@ DICOM attributes that `ImagingStudy` does not carry are added as **extensions**,
 
 The first two rows follow the [ImagingStudy DICOM mapping](https://build.fhir.org/imagingstudy-mappings.html#dicom); the extensions carry their own DICOM mapping. The extensions are [Series Slice Thickness](StructureDefinition-aiscap-slice-thickness.html), [Series MR Sequence](StructureDefinition-aiscap-mr-sequence.html) and [Patient Age at Study](StructureDefinition-aiscap-patient-age.html).
 
-**Same-series rule.** All filters of one requirement whose path starts with `series.` SHALL be satisfied by the **same series** (FHIR does not define this; this guide does). "Thorax CT with slice thickness up to 2.5 mm" therefore means one series that is CT, thorax and thin, not a CT series plus a different thin series.
+**Caveat: Same-series rule.** All filters of one requirement whose path starts with `series.` SHALL be satisfied by the **same series** (FHIR does not define this; this guide does). "Thorax CT with slice thickness up to 2.5 mm" therefore means one series that is CT, thorax and thin, not a CT series plus a different thin series.
 
 Example (Acme Lung Nodule Detection):
 
@@ -65,22 +65,6 @@ input.requirement  type = ImagingStudy
   valueFilter  series.extension('…aiscap-slice-thickness').value  le 2.5 mm
   valueFilter  extension('…aiscap-patient-age').value              ge 18 a
 ```
-
-#### 1.2 Alternatives (OR)
-
-Filters only combine with AND. Alternatives are expressed as **sub-actions** of an action with `selectionBehavior = any`; each sub-action holds one complete set of input requirements (rule `aisp-3`).
-
-Example (Acme Intracranial Hemorrhage Detection): *head CT up to 5 mm* **or** *head MR, T2-weighted or FLAIR*:
-
-```
-action  detect-hemorrhage   selectionBehavior = any   (trigger, outputs)
-  ├─ action head-ct  input: series.modality = CT, series.bodySite = Head, slice thickness le 5 mm, age ge 18 a
-  └─ action head-mr  input: series.modality = MR, series.bodySite = Head, MR sequence in {T2, FLAIR}, age ge 18 a
-```
-
-Every action without sub-actions must list its accepted modalities as `series.modality` codes (rule `aisp-2`), so that each alternative is findable by modality.
-
-Logic that cannot be written as alternatives of AND-filters can be added as an optional `requirement.profile` (a FHIR profile with invariants). It is informative only: it applies to FHIR data, not to the DICOM data the service receives. See [Input Conditions](input-conditions.html).
 
 #### 1.3 Output description: DICOM SOP Class of the returned objects
 
@@ -125,7 +109,7 @@ The service definitions are stored on a FHIR server (a registry). Services are f
 | [`output-sop-class`](SearchParameter-aiscap-output-sop-class.html) | output format code and SOP Class UID | `PlanDefinition?output-sop-class=http://example.org/CodeSystem/aiscap-output-format\|segmentation` |
 | [`device-definition`](SearchParameter-aiscap-catalog-entry.html) | the catalog entry | `PlanDefinition?…&_include=PlanDefinition:device-definition` |
 
-Parameters combine with AND, e.g. *head MR in, Structured Report out*:
+Parameters combine with AND, e.g. *head MR in, DICOM Structured Report out*:
 
 ```
 PlanDefinition?input-modality=http://dicom.nema.org/resources/ontology/DCM|MR
