@@ -8,43 +8,49 @@ classDiagram
 		class AIScapPlanDefinition {
 			<<PlanDefinition>>
 			url, version, title, publisher, description 1..1
-			useContext 1..* focus = modality / anatomy
+			useContext 1..n focus = modality / anatomy
 			actor.option.typeCanonical 1..1 AIScapDeviceDefinition
-			action.input.requirement 1..* DataRequirement
-			action.output.requirement 1..* DataRequirement
-			aisp-1 modality in useContext
 			action.trigger named-event imaging-study-available
-			library 1..1 contained prefetch Library
-			aisp-2 ImagingStudy input with modality codes
-			aisp-3 library resolves to contained Library
+			action.selectionBehavior any = alternatives in sub-actions
+			action.input.requirement DataRequirement on ImagingStudy
+			action.output.requirement DataRequirement on ImagingSelection
+			rule aisp-1 a DICOM modality in useContext
+			rule aisp-2 each alternative lists series.modality codes
+			rule aisp-3 sub-actions are alternatives
+		}
+		class InputRequirement {
+			<<DataRequirement>>
+			type = ImagingStudy
+			codeFilter series.modality
+			codeFilter series.bodySite.concept
+			codeFilter series.extension mr-sequence
+			valueFilter series.extension slice-thickness
+			valueFilter extension patient-age
+			same-series rule for series filters
+		}
+		class OutputRequirement {
+			<<DataRequirement>>
+			type = ImagingSelection
+			codeFilter modality e.g. SEG / SR
+			valueFilter instance.sopClass eq SOP Class UID
 		}
 	}
 
-	namespace Input_requirements {
-		class AIScapImagingStudy {
-			<<ImagingStudy profile>>
-			series 1..*
-			series.modality CID 29 required
-			series.extension[sliceThickness] 0..1 mm
-			series.extension[mrSequence] 0..*
+	namespace DICOM_attribute_extensions {
+		class AIScapSliceThickness {
+			<<Extension on ImagingStudy.series>>
+			valueQuantity mm
+			DICOM Slice Thickness 0018,0050
 		}
-		class VendorImagingStudy {
-			<<ImagingStudy profile>>
-			FHIRPath invariant
-			e.g. head series AND CT le 5 mm OR MR with sequence
+		class AIScapMRSequence {
+			<<Extension on ImagingStudy.series>>
+			valueCodeableConcept T1 / T2 / FLAIR ...
+			DICOM Scanning Sequence 0018,0020 ...
 		}
-		class AIScapAdultPatient {
-			<<Patient profile>>
-			birthDate 1..1
-			ais-adult age ge 18
-		}
-	}
-
-	namespace Output_description {
-		class VendorOutputProfile {
-			<<ImagingSelection profile>>
-			modality e.g. SEG / SR
-			instance.sopClass fixed SOP Class UID
+		class AIScapPatientAge {
+			<<Extension on ImagingStudy>>
+			valueQuantity a
+			DICOM Patient's Age 0010,1010
 		}
 	}
 
@@ -55,12 +61,12 @@ classDiagram
 			identifier[AIServiceID] 1..1
 			deviceName, deviceVersion 1..1
 			manufacturer 1..1
-			property 1..* summary facts
+			property 1..n summary facts
 		}
 		class AIScapDevice {
 			<<Device>>
 			definition 1..1 canonical AIScapDeviceDefinition
-			extension[endpoint] 1..*
+			extension[endpoint] 1..n
 		}
 		class DICOMDimseEndpoint {
 			<<Endpoint>>
@@ -86,35 +92,27 @@ classDiagram
 			<<SearchParameter>>
 			device-definition reference
 		}
-		class ImagingStudySliceThickness {
-			<<SearchParameter>>
-			slice-thickness quantity
-		}
-		class ImagingStudyMRSequence {
-			<<SearchParameter>>
-			mr-sequence token
-		}
 	}
 
+	AIScapPlanDefinition *-- InputRequirement : action.input
+	AIScapPlanDefinition *-- OutputRequirement : action.output
 	AIScapPlanDefinition --> AIScapDeviceDefinition : actor.option.typeCanonical
-	AIScapPlanDefinition --> VendorImagingStudy : input.requirement.profile
-	AIScapPlanDefinition --> AIScapAdultPatient : input.requirement.profile
-	AIScapPlanDefinition --> VendorOutputProfile : output.requirement.profile
-	AIScapImagingStudy <|-- VendorImagingStudy : derives
+	InputRequirement ..> AIScapSliceThickness : filter path
+	InputRequirement ..> AIScapMRSequence : filter path
+	InputRequirement ..> AIScapPatientAge : filter path
 	AIScapDevice --> AIScapDeviceDefinition : definition
 	AIScapDevice --> DICOMDimseEndpoint : endpoint ext
 	AIScapDevice --> DICOMWebEndpoint : endpoint ext
-	AIScapInputCode ..> AIScapPlanDefinition : searches
-	AIScapOutputCode ..> AIScapPlanDefinition : searches
+	AIScapInputCode ..> InputRequirement : indexes codeFilter codes
+	AIScapOutputCode ..> OutputRequirement : indexes codeFilter codes
 	AIScapCatalogEntry ..> AIScapPlanDefinition : searches
-	ImagingStudySliceThickness ..> AIScapImagingStudy : searches
-	ImagingStudyMRSequence ..> AIScapImagingStudy : searches
 
 	click AIScapPlanDefinition href "StructureDefinition-aiscap-plan-definition.html" "AIScapPlanDefinition profile"
-	click AIScapImagingStudy href "StructureDefinition-aiscap-imaging-study.html" "AIScapImagingStudy profile"
-	click VendorImagingStudy href "StructureDefinition-acme-hemorrhage-imaging-study.html" "Example vendor profile: AcmeHemorrhageImagingStudy"
-	click AIScapAdultPatient href "StructureDefinition-aiscap-adult-patient.html" "AIScapAdultPatient profile"
-	click VendorOutputProfile href "StructureDefinition-acme-lung-nodule-segmentation.html" "Example vendor profile: AcmeLungNoduleSegmentation"
+	click InputRequirement href "walkthrough.html#11-input-requirements-filters-on-imagingstudy" "Input requirements"
+	click OutputRequirement href "walkthrough.html#13-output-description-filters-on-imagingselection" "Output description"
+	click AIScapSliceThickness href "StructureDefinition-aiscap-slice-thickness.html" "Series Slice Thickness extension"
+	click AIScapMRSequence href "StructureDefinition-aiscap-mr-sequence.html" "Series MR Sequence extension"
+	click AIScapPatientAge href "StructureDefinition-aiscap-patient-age.html" "Patient Age at Study extension"
 	click AIScapDeviceDefinition href "StructureDefinition-AIScapDeviceDefinition.html" "AIScapDeviceDefinition profile"
 	click AIScapDevice href "StructureDefinition-AIScapDevice.html" "AIScapDevice profile"
 	click DICOMDimseEndpoint href "StructureDefinition-DICOMDimseEndpoint.html" "DICOMDimseEndpoint profile"
@@ -122,11 +120,9 @@ classDiagram
 	click AIScapInputCode href "SearchParameter-aiscap-input-code.html" "input-code SearchParameter"
 	click AIScapOutputCode href "SearchParameter-aiscap-output-code.html" "output-code SearchParameter"
 	click AIScapCatalogEntry href "SearchParameter-aiscap-catalog-entry.html" "device-definition SearchParameter"
-	click ImagingStudySliceThickness href "SearchParameter-imagingstudy-slice-thickness.html" "slice-thickness SearchParameter"
-	click ImagingStudyMRSequence href "SearchParameter-imagingstudy-mr-sequence.html" "mr-sequence SearchParameter"
 ```
 
-Click a box to open the profile or search parameter. `VendorImagingStudy` and `VendorOutputProfile` stand for each vendor's own profiles and link to an Acme example.
+Click a box to open the profile, extension, search parameter or explanation. See the [Walkthrough](walkthrough.html) for how services are defined and discovered.
 
 <!-- The IG template renders Mermaid in a sandboxed iframe, where relative links cannot resolve.
      Rendering this page's diagrams inline (securityLevel 'loose') makes the click links work. -->
@@ -283,18 +279,16 @@ The `AIScapDeviceDefinition` property slices constrain input values as follows:
 
 ### AI service discovery
 
-Each AI service is an `AIScapPlanDefinition`:
+Each AI service is an `AIScapPlanDefinition`; its catalog entry is an `AIScapDeviceDefinition`.
 
 * `useContext` (code `focus`) lists accepted modalities and anatomy, searchable with the standard `context-type-value` / `context` parameters.
-* `actor.option.typeCanonical` points to the `AIScapDeviceDefinition` DeviceDefinition (catalog entry).
-* `action.input.requirement` is a `DataRequirement` on `ImagingStudy` (profile derived from `AIScapImagingStudy`, plus `codeFilter` on `modality` / `series.bodySite.concept` and `valueFilter` on `slice-thickness`) and optionally on `Patient`.
-* `action.output.requirement` is a `DataRequirement` on `ImagingSelection` profiles that fix the produced DICOM SOP Class, with a `codeFilter` on `modality` (SEG, SR).
+* `action.input.requirement` is a `DataRequirement` on `ImagingStudy` with `codeFilter`s (modality, body site, MR sequence) and `valueFilter`s (slice thickness, patient age). DICOM attributes missing from `ImagingStudy` are extensions, referenced in filter paths with `extension('url')`. Filters on `series.*` apply to the same series.
+* Alternatives are sub-actions of an action with `selectionBehavior = any`.
+* `action.output.requirement` is a `DataRequirement` on `ImagingSelection` with a `codeFilter` on `modality` and a `valueFilter` on `instance.sopClass`.
 
-DICOM acquisition attributes are carried as `ImagingStudy.series` extensions (`aiscap-slice-thickness`, `aiscap-mr-sequence`). Conditional rules (e.g. *CT ⇒ slice thickness ≤ 5 mm*) are FHIRPath invariants on the service's ImagingStudy profile, written as "the study has at least one series that …".
-
-Custom SearchParameters: `PlanDefinition` `input-code`, `output-code`, `device-definition`; `ImagingStudy` `slice-thickness`, `mr-sequence`.
+Custom SearchParameters on `PlanDefinition`: `input-code`, `output-code` (codes of input/output `codeFilter`s at any action level) and `device-definition`.
 
 | Example service | Input | Output |
 | --- | --- | --- |
-| `AcmeLungNoduleDetection` | CT thorax series ≤ 2.5 mm; adult | Segmentation + TID 1500 SR |
-| `AcmeHemorrhageDetection` | Head CT ≤ 5 mm or head MR with sequence; adult | Secondary Capture + Comprehensive SR |
+| `AcmeLungNoduleDetection` | Thorax CT series up to 2.5 mm; age 18 or older | Segmentation + TID 1500 SR |
+| `AcmeHemorrhageDetection` | Head CT up to 5 mm **or** head MR T2/FLAIR; age 18 or older | Secondary Capture + Comprehensive SR |

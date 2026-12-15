@@ -93,59 +93,8 @@ Usage: #example
 * extension[endpoint].valueReference = Reference(AcmeAIDimseEndpoint)
 
 // ============================================================================
-// Shared input profile: adult patient
+// Service 1: CT lung nodule detection (one set of input requirements)
 // ============================================================================
-
-Invariant: ais-adult
-Description: "The patient SHALL be at least 18 years old."
-Severity: #error
-Expression: "birthDate <= today() - 18 years"
-
-Profile: AIScapAdultPatient
-Parent: Patient
-Id: aiscap-adult-patient
-Title: "Adult Patient (≥ 18 years)"
-Description: "Patient requirement for AI services cleared for adults only."
-* birthDate 1..1
-* obeys ais-adult
-
-// ============================================================================
-// Service 1: CT lung nodule detection
-// ============================================================================
-
-Invariant: acme-lung-1
-Description: "The study SHALL contain a CT series of the thorax with slice thickness ≤ 2.5 mm."
-Severity: #error
-Expression: "series.where(modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'CT').exists() and bodySite.concept.coding.where(system = 'http://snomed.info/sct' and code = '816094009').exists() and extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value.where(value <= 2.5).exists()).exists()"
-
-Profile: AcmeLungNoduleImagingStudy
-Parent: AIScapImagingStudy
-Id: acme-lung-nodule-imaging-study
-Title: "Acme Lung Nodule Detection - Input Study"
-Description: "Chest CT study with at least one thorax CT series of slice thickness ≤ 2.5 mm."
-* obeys acme-lung-1
-
-Profile: AcmeLungNoduleSegmentation
-Parent: ImagingSelection
-Id: acme-lung-nodule-segmentation
-Title: "Acme Lung Nodule Detection - Segmentation Output"
-Description: "DICOM Segmentation of the detected nodules."
-* modality 1..1
-* modality = $DCM#SEG
-* instance 1..*
-* instance.sopClass 1..1
-* instance.sopClass = "urn:oid:1.2.840.10008.5.1.4.1.1.66.4"
-
-Profile: AcmeLungNoduleReport
-Parent: ImagingSelection
-Id: acme-lung-nodule-report
-Title: "Acme Lung Nodule Detection - SR Output"
-Description: "Comprehensive 3D SR (TID 1500 Measurement Report) with nodule measurements."
-* modality 1..1
-* modality = $DCM#SR
-* instance 1..*
-* instance.sopClass 1..1
-* instance.sopClass = "urn:oid:1.2.840.10008.5.1.4.1.1.88.34"
 
 Instance: AcmeLungNoduleDetection
 InstanceOf: AIScapPlanDefinition
@@ -163,76 +112,47 @@ Usage: #example
 * useContext[=].valueCodeableConcept = $DCM#CT "Computed Tomography"
 * useContext[+].code = $UsageContextType#focus
 * useContext[=].valueCodeableConcept = $SCT#816094009 "Thoracic cross-sectional segment of trunk"
-* contained[+] = AcmeLungNodulePrefetch
-* library = "#AcmeLungNodulePrefetch"
 * actor[+].id = "ai-service"
 * actor[=].title = "AI service"
 * actor[=].option[+].type = #device
 * actor[=].option[=].typeCanonical = Canonical(AcmeLungNoduleAIService)
-* action[+].id = "detect-lung-nodules"
-* action[=].title = "Detect and segment lung nodules"
-* action[=].trigger.type = #named-event
-* action[=].trigger.name = "imaging-study-available"
-* action[=].participant[+].actorId = "ai-service"
-* action[=].input[+].title = "Chest CT study"
-* action[=].input[=].requirement.type = #ImagingStudy
-* action[=].input[=].requirement.profile = Canonical(AcmeLungNoduleImagingStudy)
-* action[=].input[=].requirement.codeFilter[+].path = "modality"
-* action[=].input[=].requirement.codeFilter[=].code = $DCM#CT "Computed Tomography"
-* action[=].input[=].requirement.codeFilter[+].path = "series.bodySite.concept"
-* action[=].input[=].requirement.codeFilter[=].code = $SCT#816094009 "Thoracic cross-sectional segment of trunk"
-* action[=].input[=].requirement.valueFilter[+].searchParam = "slice-thickness"
-* action[=].input[=].requirement.valueFilter[=].comparator = #le
-* action[=].input[=].requirement.valueFilter[=].valueQuantity = 2.5 'mm' "mm"
-* action[=].input[+].title = "Adult patient"
-* action[=].input[=].requirement.type = #Patient
-* action[=].input[=].requirement.profile = Canonical(AIScapAdultPatient)
-* action[=].output[+].title = "Nodule segmentation"
-* action[=].output[=].requirement.type = #ImagingSelection
-* action[=].output[=].requirement.profile = Canonical(AcmeLungNoduleSegmentation)
-* action[=].output[=].requirement.codeFilter[+].path = "modality"
-* action[=].output[=].requirement.codeFilter[=].code = $DCM#SEG "Segmentation"
-* action[=].output[+].title = "Nodule measurement report (TID 1500)"
-* action[=].output[=].requirement.type = #ImagingSelection
-* action[=].output[=].requirement.profile = Canonical(AcmeLungNoduleReport)
-* action[=].output[=].requirement.codeFilter[+].path = "modality"
-* action[=].output[=].requirement.codeFilter[=].code = $DCM#SR "Structured Report Document"
+* action[0].id = "detect-lung-nodules"
+* action[0].title = "Detect and segment lung nodules"
+* action[0].trigger.type = #named-event
+* action[0].trigger.name = "imaging-study-available"
+* action[0].participant[+].actorId = "ai-service"
+* action[0].input[0].title = "Thorax CT series with slice thickness up to 2.5 mm, adult patient"
+* action[0].input[0].requirement.type = #ImagingStudy
+* action[0].input[0].requirement.codeFilter[0].path = "series.modality"
+* action[0].input[0].requirement.codeFilter[0].code = $DCM#CT "Computed Tomography"
+* action[0].input[0].requirement.codeFilter[1].path = "series.bodySite.concept"
+* action[0].input[0].requirement.codeFilter[1].code = $SCT#816094009 "Thoracic cross-sectional segment of trunk"
+* action[0].input[0].requirement.valueFilter[0].path = "series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value"
+* action[0].input[0].requirement.valueFilter[0].comparator = #le
+* action[0].input[0].requirement.valueFilter[0].valueQuantity = 2.5 'mm' "mm"
+* action[0].input[0].requirement.valueFilter[1].path = "extension('http://example.org/StructureDefinition/aiscap-patient-age').value"
+* action[0].input[0].requirement.valueFilter[1].comparator = #ge
+* action[0].input[0].requirement.valueFilter[1].valueQuantity = 18 'a' "years"
+* action[0].output[0].title = "Nodule segmentation (DICOM Segmentation)"
+* action[0].output[0].requirement.type = #ImagingSelection
+* action[0].output[0].requirement.codeFilter[0].path = "modality"
+* action[0].output[0].requirement.codeFilter[0].code = $DCM#SEG "Segmentation"
+* action[0].output[0].requirement.valueFilter[0].path = "instance.sopClass"
+* action[0].output[0].requirement.valueFilter[0].comparator = #eq
+* action[0].output[0].requirement.valueFilter[0].valueString = "urn:oid:1.2.840.10008.5.1.4.1.1.66.4"
+* action[0].output[1].title = "Nodule measurement report (Comprehensive 3D SR, TID 1500)"
+* action[0].output[1].requirement.type = #ImagingSelection
+* action[0].output[1].requirement.codeFilter[0].path = "modality"
+* action[0].output[1].requirement.codeFilter[0].code = $DCM#SR "Structured Report Document"
+* action[0].output[1].requirement.valueFilter[0].path = "instance.sopClass"
+* action[0].output[1].requirement.valueFilter[0].comparator = #eq
+* action[0].output[1].requirement.valueFilter[0].valueString = "urn:oid:1.2.840.10008.5.1.4.1.1.88.34"
 
 // ============================================================================
-// Service 2: intracranial hemorrhage detection (CT or MR)
+// Service 2: intracranial hemorrhage detection
+// Two alternative input sets (sub-actions, selectionBehavior = any):
+//   head CT up to 5 mm  OR  head MR with a T2-weighted or FLAIR series
 // ============================================================================
-
-Invariant: acme-ich-1
-Description: "The study SHALL contain a head series that is either CT with slice thickness ≤ 5 mm, or MR with at least one sequence stated."
-Severity: #error
-Expression: "series.where(bodySite.concept.coding.where(system = 'http://snomed.info/sct' and code = '69536005').exists() and ((modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'CT').exists() and extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value.where(value <= 5).exists()) or (modality.coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM' and code = 'MR').exists() and extension('http://example.org/StructureDefinition/aiscap-mr-sequence').exists()))).exists()"
-
-Profile: AcmeHemorrhageImagingStudy
-Parent: AIScapImagingStudy
-Id: acme-hemorrhage-imaging-study
-Title: "Acme Intracranial Hemorrhage Detection - Input Study"
-Description: "Head CT (slice thickness ≤ 5 mm) or head MR (sequence stated)."
-* obeys acme-ich-1
-
-Profile: AcmeHemorrhageOverlay
-Parent: ImagingSelection
-Id: acme-hemorrhage-overlay
-Title: "Acme Hemorrhage Detection - Secondary Capture Output"
-Description: "Secondary Capture images with the hemorrhage overlay."
-* instance 1..*
-* instance.sopClass 1..1
-* instance.sopClass = "urn:oid:1.2.840.10008.5.1.4.1.1.7"
-
-Profile: AcmeHemorrhageReport
-Parent: ImagingSelection
-Id: acme-hemorrhage-report
-Title: "Acme Hemorrhage Detection - SR Output"
-Description: "Comprehensive SR with the triage result."
-* modality 1..1
-* modality = $DCM#SR
-* instance 1..*
-* instance.sopClass 1..1
-* instance.sopClass = "urn:oid:1.2.840.10008.5.1.4.1.1.88.33"
 
 Instance: AcmeHemorrhageDetection
 InstanceOf: AIScapPlanDefinition
@@ -245,110 +165,63 @@ Usage: #example
 * title = "Acme Intracranial Hemorrhage Detection"
 * status = #active
 * publisher = "Acme Imaging AI"
-* description = "Triage of intracranial hemorrhage on head CT (slice thickness up to 5 mm) or head MR (sequence stated). Produces a Secondary Capture overlay and a Comprehensive SR."
+* description = "Triage of intracranial hemorrhage on head CT (slice thickness up to 5 mm) or head MR (T2-weighted or FLAIR), adults. Produces a Secondary Capture overlay and a Comprehensive SR."
 * useContext[+].code = $UsageContextType#focus
 * useContext[=].valueCodeableConcept = $DCM#CT "Computed Tomography"
 * useContext[+].code = $UsageContextType#focus
 * useContext[=].valueCodeableConcept = $DCM#MR "Magnetic Resonance"
 * useContext[+].code = $UsageContextType#focus
 * useContext[=].valueCodeableConcept = $SCT#69536005 "Head"
-* contained[+] = AcmeHemorrhagePrefetch
-* library = "#AcmeHemorrhagePrefetch"
 * actor[+].id = "ai-service"
 * actor[=].title = "AI service"
 * actor[=].option[+].type = #device
 * actor[=].option[=].typeCanonical = Canonical(AcmeHemorrhageAIService)
-* action[+].id = "detect-hemorrhage"
-* action[=].title = "Detect intracranial hemorrhage"
-* action[=].trigger.type = #named-event
-* action[=].trigger.name = "imaging-study-available"
-* action[=].participant[+].actorId = "ai-service"
-* action[=].input[+].title = "Head CT or MR study"
-* action[=].input[=].requirement.type = #ImagingStudy
-* action[=].input[=].requirement.profile = Canonical(AcmeHemorrhageImagingStudy)
-* action[=].input[=].requirement.codeFilter[+].path = "modality"
-* action[=].input[=].requirement.codeFilter[=].code[+] = $DCM#CT "Computed Tomography"
-* action[=].input[=].requirement.codeFilter[=].code[+] = $DCM#MR "Magnetic Resonance"
-* action[=].input[=].requirement.codeFilter[+].path = "series.bodySite.concept"
-* action[=].input[=].requirement.codeFilter[=].code = $SCT#69536005 "Head"
-* action[=].input[+].title = "Adult patient"
-* action[=].input[=].requirement.type = #Patient
-* action[=].input[=].requirement.profile = Canonical(AIScapAdultPatient)
-* action[=].output[+].title = "Hemorrhage overlay (Secondary Capture)"
-* action[=].output[=].requirement.type = #ImagingSelection
-* action[=].output[=].requirement.profile = Canonical(AcmeHemorrhageOverlay)
-* action[=].output[+].title = "Triage report (Comprehensive SR)"
-* action[=].output[=].requirement.type = #ImagingSelection
-* action[=].output[=].requirement.profile = Canonical(AcmeHemorrhageReport)
-* action[=].output[=].requirement.codeFilter[+].path = "modality"
-* action[=].output[=].requirement.codeFilter[=].code = $DCM#SR "Structured Report Document"
-
-// ============================================================================
-// Example data a consumer can check against the input profiles
-// ============================================================================
-
-Instance: ExampleAdultPatient
-InstanceOf: AIScapAdultPatient
-Title: "Example adult patient"
-Usage: #example
-* name.family = "Doe"
-* name.given = "Jane"
-* birthDate = "1961-04-12"
-
-Instance: ChestCTStudy
-InstanceOf: AcmeLungNoduleImagingStudy
-Title: "Chest CT study suitable for Lung Nodule Detection"
-Usage: #example
-* identifier.system = "urn:dicom:uid"
-* identifier.value = "urn:oid:1.2.826.0.1.3680043.8.498.1000"
-* status = #available
-* subject = Reference(ExampleAdultPatient)
-* series[+].uid = "1.2.826.0.1.3680043.8.498.10001"
-* series[=].modality = $DCM#CT "Computed Tomography"
-* series[=].bodySite.concept = $SCT#816094009 "Thoracic cross-sectional segment of trunk"
-* series[=].extension[sliceThickness].valueQuantity = 1.25 'mm' "mm"
-
-Instance: HeadCTStudy
-InstanceOf: AcmeHemorrhageImagingStudy
-Title: "Head CT study suitable for Hemorrhage Detection"
-Usage: #example
-* identifier.system = "urn:dicom:uid"
-* identifier.value = "urn:oid:1.2.826.0.1.3680043.8.498.2000"
-* status = #available
-* subject = Reference(ExampleAdultPatient)
-* series[+].uid = "1.2.826.0.1.3680043.8.498.20001"
-* series[=].modality = $DCM#CT "Computed Tomography"
-* series[=].bodySite.concept = $SCT#69536005 "Head"
-* series[=].extension[sliceThickness].valueQuantity = 5 'mm' "mm"
-
-// ============================================================================
-// Contained Libraries carrying the CDS Hooks prefetch data requirements.
-// HAPI turns each codeFilter into "{type}?patient=Patient/{{context.patientId}}&{path}={codes}",
-// using codeFilter.path (dots -> dashes) as the search parameter name. Only filters whose
-// path is also a search parameter name are listed here: "modality" works; body site
-// ("series.bodySite.concept" -> "series-bodysite-concept") does not and stays in
-// action.input and the ImagingStudy profile.
-// ============================================================================
-
-Alias: $LibraryType = http://terminology.hl7.org/CodeSystem/library-type
-
-Instance: AcmeLungNodulePrefetch
-InstanceOf: Library
-Title: "Acme Lung Nodule Detection - prefetch data requirements"
-Usage: #inline
-* status = #active
-* type = $LibraryType#module-definition
-* dataRequirement[+].type = #ImagingStudy
-* dataRequirement[=].codeFilter[+].path = "modality"
-* dataRequirement[=].codeFilter[=].code = $DCM#CT "Computed Tomography"
-
-Instance: AcmeHemorrhagePrefetch
-InstanceOf: Library
-Title: "Acme Intracranial Hemorrhage Detection - prefetch data requirements"
-Usage: #inline
-* status = #active
-* type = $LibraryType#module-definition
-* dataRequirement[+].type = #ImagingStudy
-* dataRequirement[=].codeFilter[+].path = "modality"
-* dataRequirement[=].codeFilter[=].code[+] = $DCM#CT "Computed Tomography"
-* dataRequirement[=].codeFilter[=].code[+] = $DCM#MR "Magnetic Resonance"
+* action[0].id = "detect-hemorrhage"
+* action[0].title = "Detect intracranial hemorrhage"
+* action[0].trigger.type = #named-event
+* action[0].trigger.name = "imaging-study-available"
+* action[0].participant[+].actorId = "ai-service"
+* action[0].selectionBehavior = #any
+// --- alternative 1: head CT ---
+* action[0].action[0].id = "head-ct"
+* action[0].action[0].title = "Head CT"
+* action[0].action[0].input[0].title = "Head CT series with slice thickness up to 5 mm, adult patient"
+* action[0].action[0].input[0].requirement.type = #ImagingStudy
+* action[0].action[0].input[0].requirement.codeFilter[0].path = "series.modality"
+* action[0].action[0].input[0].requirement.codeFilter[0].code = $DCM#CT "Computed Tomography"
+* action[0].action[0].input[0].requirement.codeFilter[1].path = "series.bodySite.concept"
+* action[0].action[0].input[0].requirement.codeFilter[1].code = $SCT#69536005 "Head"
+* action[0].action[0].input[0].requirement.valueFilter[0].path = "series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value"
+* action[0].action[0].input[0].requirement.valueFilter[0].comparator = #le
+* action[0].action[0].input[0].requirement.valueFilter[0].valueQuantity = 5 'mm' "mm"
+* action[0].action[0].input[0].requirement.valueFilter[1].path = "extension('http://example.org/StructureDefinition/aiscap-patient-age').value"
+* action[0].action[0].input[0].requirement.valueFilter[1].comparator = #ge
+* action[0].action[0].input[0].requirement.valueFilter[1].valueQuantity = 18 'a' "years"
+// --- alternative 2: head MR ---
+* action[0].action[1].id = "head-mr"
+* action[0].action[1].title = "Head MR"
+* action[0].action[1].input[0].title = "Head MR series, T2-weighted or FLAIR, adult patient"
+* action[0].action[1].input[0].requirement.type = #ImagingStudy
+* action[0].action[1].input[0].requirement.codeFilter[0].path = "series.modality"
+* action[0].action[1].input[0].requirement.codeFilter[0].code = $DCM#MR "Magnetic Resonance"
+* action[0].action[1].input[0].requirement.codeFilter[1].path = "series.bodySite.concept"
+* action[0].action[1].input[0].requirement.codeFilter[1].code = $SCT#69536005 "Head"
+* action[0].action[1].input[0].requirement.codeFilter[2].path = "series.extension('http://example.org/StructureDefinition/aiscap-mr-sequence').value"
+* action[0].action[1].input[0].requirement.codeFilter[2].code[0] = AIScapPreferredSequence#t2-weighted "T2-weighted"
+* action[0].action[1].input[0].requirement.codeFilter[2].code[1] = AIScapPreferredSequence#flair "FLAIR"
+* action[0].action[1].input[0].requirement.valueFilter[0].path = "extension('http://example.org/StructureDefinition/aiscap-patient-age').value"
+* action[0].action[1].input[0].requirement.valueFilter[0].comparator = #ge
+* action[0].action[1].input[0].requirement.valueFilter[0].valueQuantity = 18 'a' "years"
+// --- outputs (same for both alternatives) ---
+* action[0].output[0].title = "Hemorrhage overlay (Secondary Capture)"
+* action[0].output[0].requirement.type = #ImagingSelection
+* action[0].output[0].requirement.valueFilter[0].path = "instance.sopClass"
+* action[0].output[0].requirement.valueFilter[0].comparator = #eq
+* action[0].output[0].requirement.valueFilter[0].valueString = "urn:oid:1.2.840.10008.5.1.4.1.1.7"
+* action[0].output[1].title = "Triage report (Comprehensive SR)"
+* action[0].output[1].requirement.type = #ImagingSelection
+* action[0].output[1].requirement.codeFilter[0].path = "modality"
+* action[0].output[1].requirement.codeFilter[0].code = $DCM#SR "Structured Report Document"
+* action[0].output[1].requirement.valueFilter[0].path = "instance.sopClass"
+* action[0].output[1].requirement.valueFilter[0].comparator = #eq
+* action[0].output[1].requirement.valueFilter[0].valueString = "urn:oid:1.2.840.10008.5.1.4.1.1.88.33"

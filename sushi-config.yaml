@@ -79,6 +79,7 @@ dependencies:
 # ╰────────────────────────────────────────────────────────────────────────────────────────────────╯
 menu:
   Home: index.html
+  Walkthrough: walkthrough.html
   Model: model.html
   Input Conditions: input-conditions.html
   CDS Hooks: cds-hooks.html

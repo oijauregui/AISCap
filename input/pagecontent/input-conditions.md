@@ -1,44 +1,57 @@
-An AI service often has rules that combine several input attributes, for example *"if the modality is CT, the slice thickness SHALL be ≤ 5 mm; if it is MR, a sequence SHALL be stated"*. This page explains where such rules are expressed.
+An AI service often has rules that combine several input attributes, for example *"head CT with slice thickness up to 5 mm, or head MR that is T2-weighted or FLAIR"*. The data the service receives is DICOM, so these rules are expressed in a form an implementer can evaluate directly on DICOM attributes. They are built in levels: use the simplest level that is enough.
 
-### Where the rules live
+### Levels
 
 ```mermaid
-flowchart LR
-  PD["PlanDefinition<br/>AcmeHemorrhageDetection"]
-  DR["action.input.requirement<br/>(DataRequirement)<br/>type = ImagingStudy<br/>codeFilter: CT, MR, Head<br/>(AND only, searchable)"]
-  SD["ImagingStudy profile<br/>AcmeHemorrhageImagingStudy"]
-  INV["Invariant acme-ich-1 (FHIRPath)<br/>a head series that is<br/>CT with slice thickness ≤ 5 mm<br/>OR MR with a sequence"]
-  STUDY["ImagingStudy<br/>(from DICOM headers)"]
-  VAL(["FHIR validator"])
-
-  PD --> DR
-  DR -- "profile" --> SD
-  SD -- "obeys" --> INV
-  STUDY --> VAL
-  SD --> VAL
-  VAL -- "pass / fail" --> RESULT["Study suitable<br/>for the service?"]
+flowchart TB
+  L1["Level 1: filters<br/>one DataRequirement on ImagingStudy<br/>codeFilter + valueFilter, combined with AND<br/>series filters apply to the same series"]
+  L2["Level 2: alternatives<br/>sub-actions with selectionBehavior = any<br/>each sub-action = one Level 1 filter set (OR)"]
+  L3["Level 3: optional profile<br/>requirement.profile with FHIRPath invariants<br/>informative, applies to FHIR data only"]
+  DICOM(["evaluated on DICOM attributes<br/>via the DICOM mapping"])
+  L1 --> L2 --> L3
+  L1 --> DICOM
+  L2 --> DICOM
 ```
 
-* The **`DataRequirement`** in the PlanDefinition holds the simple, searchable filters (modality, anatomy, slice-thickness range). Its filters are combined with AND only; it cannot express OR or if-then rules.
-* The **rules between attributes** are FHIRPath **invariants** on the service's `ImagingStudy` profile, which the `DataRequirement` references through `profile`.
-* Any FHIR validator enforces the invariant when an `ImagingStudy` is validated against the profile. No Clinical Reasoning engine is needed.
-* Invariants are written as *"the study has at least one series that …"*, so localizers and other extra series do not make a study fail.
+| Level | Use it for | Example | Evaluated on DICOM? | Searchable? |
+| --- | --- | --- | --- | --- |
+| 1. Filters | AND of simple conditions | Thorax CT series, slice thickness up to 2.5 mm, age 18 or older | ✅ | codes ✅, value limits ❌ |
+| 2. Alternatives | OR of Level 1 sets | Head CT up to 5 mm **or** head MR T2/FLAIR | ✅ | codes ✅ |
+| 3. Profile | Anything else (counting series, comparing attributes) | – | ❌ FHIR only | ❌ |
+
+### Level 1: filters
 
 ```
-series.where(bodySite.concept.coding.where(system = 'http://snomed.info/sct' and code = '69536005').exists()
-  and ((modality.coding.where(code = 'CT').exists()
-        and extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value.where(value <= 5).exists())
-    or (modality.coding.where(code = 'MR').exists()
-        and extension('http://example.org/StructureDefinition/aiscap-mr-sequence').exists()))).exists()
+input.requirement  type = ImagingStudy
+  codeFilter   series.modality = DCM#CT
+  codeFilter   series.bodySite.concept = SCT#816094009 (thorax)
+  valueFilter  series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value  le 2.5 mm
+  valueFilter  extension('http://example.org/StructureDefinition/aiscap-patient-age').value              ge 18 a
 ```
+
+* All filters must hold (AND).
+* **Same-series rule:** filters whose path starts with `series.` must be satisfied by one and the same series.
+* DICOM attributes missing from `ImagingStudy` are AIScap extensions, addressed with `extension('url')`. Each filter path maps to one DICOM attribute (see the [Walkthrough](walkthrough.html#11-input-requirements-filters-on-imagingstudy)).
+
+### Level 2: alternatives
+
+```
+action  detect-hemorrhage   selectionBehavior = any
+  ├─ action head-ct  input: series.modality = CT, series.bodySite = Head, slice thickness le 5 mm, age ge 18 a
+  └─ action head-mr  input: series.modality = MR, series.bodySite = Head, MR sequence in {T2, FLAIR}, age ge 18 a
+```
+
+The study is suitable if **any** sub-action's filters are satisfied. Rules `aisp-2` and `aisp-3` make each sub-action a complete, modality-tagged alternative.
+
+### Level 3: optional profile
+
+`requirement.profile` may reference an `ImagingStudy` profile with FHIRPath invariants for logic that Levels 1 and 2 cannot express. It is optional and informative: a FHIR validator can only check it against FHIR data, and the service receives DICOM. Write invariants as *"the study has at least one series that …"* and numeric checks as `.value.where(value <= N).exists()`, so missing values do not pass.
 
 ### What PlanDefinition offers out of the box
 
 | Mechanism | Can express | Limits |
 | --- | --- | --- |
-| `DataRequirement` filters | AND of simple filters on one resource type | No OR, no if-then |
+| `DataRequirement` filters | AND of simple filters on one resource type | No OR; same-series semantics are this guide's convention |
 | Several `action.input` | All inputs required (AND) | No alternatives |
-| `action.condition` (FHIRPath / CQL) | Any logic, also across inputs (CQL) | Needs a `$apply` engine; not checked by validators; not searchable |
-| Nested actions + `selectionBehavior` | Alternative input sets (CT path or MR path) | "Which action to pick" semantics; a stretch for input alternatives |
-
-This guide uses **profile invariants**: they are standard, work with any validator, and keep the PlanDefinition searchable. Rules spanning several inputs (e.g. patient age *and* slice thickness) cannot be expressed in a single profile invariant; they would need `action.condition` with CQL.
+| Sub-actions + `selectionBehavior` | Alternative input sets | Used by this guide for OR |
+| `action.condition` (FHIRPath / CQL) | Any logic | Needs an evaluation engine on FHIR data; not searchable |
