@@ -4,7 +4,7 @@ The AI services themselves are invoked over DICOM (DIMSE, DICOMweb, UPS). FHIR i
 
 ### 1. How an AI service is defined
 
-One AI service = one `PlanDefinition` ([AIScapPlanDefinition](StructureDefinition-aiscap-plan-definition.html)) plus a catalog entry `DeviceDefinition` ([AIScapDeviceDefinition](StructureDefinition-AIScapDeviceDefinition.html)).
+One AI service = one `PlanDefinition` ([AIScapPlanDefinition](StructureDefinition-aiscap-plan-definition.html)) as defined in [FHIR CLinical reasoning module](https://build.fhir.org/clinicalreasoning-cds-on-fhir.html#consuming-decision-support) plus a catalog entry `DeviceDefinition` ([AIScapDeviceDefinition](StructureDefinition-AIScapDeviceDefinition.html)).
 
 ```mermaid
 flowchart LR
@@ -22,6 +22,7 @@ flowchart LR
   ACT --> IN
   ACT --> OUT
 ```
+
 
 | Part | Element | Content |
 | --- | --- | --- |
