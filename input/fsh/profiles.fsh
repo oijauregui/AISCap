@@ -22,9 +22,9 @@ Description: "An Endpoint for DICOM DIMSE connections with an AE Title, environm
     DICOMEndpointPort named port 1..1
 * address ^definition = "The URL for connecting to the DIMSE endpoint. The IP address and port extensions describe the same destination as the URL, when the URL value is present. A URL can include both an IP address and a port; the extensions expose these components separately."
 
-Profile: AIService
+Profile: AIScapDeviceDefinition
 Parent: DeviceDefinition
-Description: "An AI Service device definition."
+Description: "Catalog entry of an AI service: product identity, manufacturer, version and intended use. The input and output requirements are not repeated here; they are stated in the AIScapPlanDefinition that references this DeviceDefinition."
 * identifier 1..*
 * identifier ^slicing.discriminator.type = #value
 * identifier ^slicing.discriminator.path = "type.text"
@@ -40,47 +40,14 @@ Description: "An AI Service device definition."
 * description 1..1
   * ^short = "Description of what the AI system does"
 * manufacturer 1..1
-* property 1..*
-* property ^slicing.discriminator.type = #value
-* property ^slicing.discriminator.path = "type.coding.code"
-* property ^slicing.rules = #open
-* property contains
-  inputFormat 1..* and
-  acquisition 1..* and
-  anatomy 1..* and
-  preferredSequence 1..* and
-  priors 1..1 and
-  patientAge 1..1 and
-  patientGender 1..1
-* property[inputFormat].type = AIServiceInputProperty#input-format
-* property[inputFormat].value[x] only CodeableConcept
-* property[inputFormat].valueCodeableConcept from http://hl7.org/fhir/ValueSet/mimetypes (required)
-* property[acquisition].type = AIServiceInputProperty#acquisition
-* property[acquisition].value[x] only CodeableConcept
-* property[acquisition].valueCodeableConcept from AIServiceAcquisitionVS (extensible)
-* property[anatomy].type = AIServiceInputProperty#anatomy
-* property[anatomy].value[x] only CodeableConcept
-* property[anatomy].valueCodeableConcept from AIServiceAnatomyVS (required)
-* property[preferredSequence].type = AIServiceInputProperty#preferred-sequence
-* property[preferredSequence].value[x] only CodeableConcept
-* property[preferredSequence].valueCodeableConcept from AIServicePreferredSequenceVS (extensible)
-* property[priors].type = AIServiceInputProperty#priors
-* property[priors].value[x] only boolean
-* property[patientAge].type = AIServiceInputProperty#patient-age
-* property[patientAge].value[x] only Quantity
-* property[patientAge].valueQuantity.system = "http://unitsofmeasure.org" (exactly)
-* property[patientAge].valueQuantity.code = #a (exactly)
-* property[patientGender].type = AIServiceInputProperty#patient-gender
-* property[patientGender].value[x] only CodeableConcept
-* property[patientGender].valueCodeableConcept from http://hl7.org/fhir/ValueSet/administrative-gender (required)
 
-Profile: AIServiceDevice
+Profile: AIScapDevice
 Parent: Device
 Description: "A deployed AI Service device instance linked to its DeviceDefinition and one or more DICOM endpoints."
 * definition 1..1
 * definition only canonical
-* definition ^type.targetProfile = "http://example.org/StructureDefinition/AIService"
-* extension contains AIServiceEndpointReference named endpoint 1..*
+* definition ^type.targetProfile = "http://example.org/StructureDefinition/AIScapDeviceDefinition"
+* extension contains AIScapEndpointReference named endpoint 1..*
 
 Profile: DICOMWebEndpoint
 Parent: Endpoint
