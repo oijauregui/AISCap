@@ -1,7 +1,6 @@
 Alias: $RFC3986 = urn:ietf:rfc:3986
 Alias: $DCM = http://dicom.nema.org/resources/ontology/DCM
 Alias: $SCT = http://snomed.info/sct
-Alias: $UsageContextType = http://terminology.hl7.org/CodeSystem/usage-context-type
 Alias: $DeviceNameType = http://terminology.hl7.org/CodeSystem/device-nametype
 
 // ============================================================================
@@ -94,10 +93,6 @@ Usage: #example
 * status = #active
 * publisher = "Acme Imaging AI"
 * description = "Detects and segments pulmonary nodules on chest CT (slice thickness up to 2.5 mm, adults). Produces a DICOM Segmentation and a TID 1500 SR."
-* useContext[+].code = $UsageContextType#focus
-* useContext[=].valueCodeableConcept = $DCM#CT "Computed Tomography"
-* useContext[+].code = $UsageContextType#focus
-* useContext[=].valueCodeableConcept = $SCT#816094009 "Thoracic cross-sectional segment of trunk"
 * actor[+].id = "ai-service"
 * actor[=].title = "AI service"
 * actor[=].option[+].type = #device
@@ -145,12 +140,6 @@ Usage: #example
 * status = #active
 * publisher = "Acme Imaging AI"
 * description = "Triage of intracranial hemorrhage on head CT (slice thickness up to 5 mm) or head MR (T2-weighted or FLAIR), adults. Produces a Secondary Capture overlay and a Comprehensive SR."
-* useContext[+].code = $UsageContextType#focus
-* useContext[=].valueCodeableConcept = $DCM#CT "Computed Tomography"
-* useContext[+].code = $UsageContextType#focus
-* useContext[=].valueCodeableConcept = $DCM#MR "Magnetic Resonance"
-* useContext[+].code = $UsageContextType#focus
-* useContext[=].valueCodeableConcept = $SCT#69536005 "Head"
 * actor[+].id = "ai-service"
 * actor[=].title = "AI service"
 * actor[=].option[+].type = #device

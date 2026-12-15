@@ -8,14 +8,12 @@ classDiagram
 		class AIScapPlanDefinition {
 			<<PlanDefinition>>
 			url, version, title, publisher, description 1..1
-			useContext 1..n focus = modality / anatomy
 			actor.option.typeCanonical 1..1 AIScapDeviceDefinition
 			action.trigger 0..1 named-event imaging-study-available
 			trigger REQUIRED to be listed in CDS Hooks
 			action.selectionBehavior any = alternatives in sub-actions
 			action.input.requirement DataRequirement on ImagingStudy
 			action.output extension dicomSopClass + requirement ImagingSelection
-			rule aisp-1 a DICOM modality in useContext
 			rule aisp-2 each alternative lists series.modality codes
 			rule aisp-3 sub-actions are alternatives
 		}
@@ -87,6 +85,14 @@ classDiagram
 	}
 
 	namespace Search_parameters {
+		class AIScapInputModality {
+			<<SearchParameter>>
+			input-modality token
+		}
+		class AIScapInputBodySite {
+			<<SearchParameter>>
+			input-body-site token
+		}
 		class AIScapInputCode {
 			<<SearchParameter>>
 			input-code token
@@ -127,7 +133,9 @@ classDiagram
 	AIScapDevice --> AIScapDeviceDefinition : definition
 	AIScapDevice --> DICOMDimseEndpoint : endpoint ext
 	AIScapDevice --> DICOMWebEndpoint : endpoint ext
-	AIScapInputCode ..> InputRequirement : indexes codeFilter codes
+	AIScapInputModality ..> InputRequirement : indexes series.modality codes
+	AIScapInputBodySite ..> InputRequirement : indexes series.bodySite codes
+	AIScapInputCode ..> InputRequirement : indexes all codeFilter codes
 	AIScapOutputSopClassSearch ..> Output : indexes format and SOP Class UID
 	AIScapCatalogEntry ..> AIScapPlanDefinition : searches
 
@@ -142,6 +150,8 @@ classDiagram
 	click AIScapDevice href "StructureDefinition-AIScapDevice.html" "AIScapDevice profile"
 	click DICOMDimseEndpoint href "StructureDefinition-DICOMDimseEndpoint.html" "DICOMDimseEndpoint profile"
 	click DICOMWebEndpoint href "StructureDefinition-DICOMWebEndpoint.html" "DICOMWebEndpoint profile"
+	click AIScapInputModality href "SearchParameter-aiscap-input-modality.html" "input-modality SearchParameter"
+	click AIScapInputBodySite href "SearchParameter-aiscap-input-body-site.html" "input-body-site SearchParameter"
 	click AIScapInputCode href "SearchParameter-aiscap-input-code.html" "input-code SearchParameter"
 	click AIScapOutputSopClassSearch href "SearchParameter-aiscap-output-sop-class.html" "output-sop-class SearchParameter"
 	click AIScapCatalogEntry href "SearchParameter-aiscap-catalog-entry.html" "device-definition SearchParameter"
@@ -321,14 +331,13 @@ The `AIScapDeviceDefinition` is the catalog entry (product identity, manufacture
 
 Each AI service is an `AIScapPlanDefinition`; its catalog entry is an `AIScapDeviceDefinition`.
 
-* `useContext` (code `focus`) lists accepted modalities and anatomy, searchable with the standard `context-type-value` / `context` parameters.
 * `action.input.requirement` is a `DataRequirement` on `ImagingStudy` with `codeFilter`s (modality, body site, MR sequence) and `valueFilter`s (slice thickness, patient age). DICOM attributes missing from `ImagingStudy` are extensions, referenced in filter paths with `extension('url')`. Filters on `series.*` apply to the same series.
 * Alternatives are sub-actions of an action with `selectionBehavior = any`.
 * `action.output` is one DICOM object the service returns: `extension[dicomSopClass]` gives its generic format (Structured Report, Presentation State, Secondary Capture, Segmentation, ...) and optionally the exact SOP Class UID; `requirement.type` is `ImagingSelection` (DICOM SOP instances), required by FHIR rule `pld-1`.
 
 * `action.trigger` (named-event `imaging-study-available`) is optional, but **required for the service to be advertised via CDS Hooks**.
 
-Custom SearchParameters on `PlanDefinition`: `input-code` (codes of input `codeFilter`s), `output-sop-class` (output format codes and SOP Class UIDs), both at any action level, and `device-definition`.
+Services are discovered by searching their requirements with this guide's custom SearchParameters on `PlanDefinition` (to be loaded on the registry server): `input-modality`, `input-body-site`, `input-code` (any input code), `output-sop-class` and `device-definition`, all at any action level. `useContext` is not used.
 
 | Example service | Input | Output |
 | --- | --- | --- |

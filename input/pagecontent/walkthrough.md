@@ -8,7 +8,7 @@ One AI service = one `PlanDefinition` ([AIScapPlanDefinition](StructureDefinitio
 
 ```mermaid
 flowchart LR
-  PD["PlanDefinition<br/>AIScapPlanDefinition<br/>title, version, publisher, description<br/>useContext focus: modality, anatomy"]
+  PD["PlanDefinition<br/>AIScapPlanDefinition<br/>title, version, publisher, description"]
   DD["DeviceDefinition<br/>AIScapDeviceDefinition<br/>manufacturer, version, regulatory, intended use"]
   DEV["Device<br/>AIScapDevice"]
   EP["Endpoint<br/>DICOM DIMSE / DICOMweb"]
@@ -27,8 +27,7 @@ flowchart LR
 | --- | --- | --- |
 | Identity | `url`, `version`, `title`, `publisher`, `description`, `status` | Who provides the service and what it does |
 | Catalog entry | `actor.option.typeCanonical` → `AIScapDeviceDefinition` | Product data: manufacturer, version, intended use, identifiers. Requirements are not repeated there |
-| Discovery summary | `useContext` (code `focus`) | Accepted modalities (DICOM codes, at least one: rule `aisp-1`) and anatomy (SNOMED CT) |
-| Input requirements | `action.input.requirement` | Filters on `ImagingStudy` (section 1.1) |
+| Input requirements | `action.input.requirement` | Filters on `ImagingStudy` (section 1.1). They are also what services are searched on (section 2) |
 | Output description | `action.output` | DICOM SOP Class of each returned object (format + optional UID), in `extension[dicomSopClass]` (section 1.3) |
 | CDS Hooks hook | `action.trigger` (0..1) | `named-event` `imaging-study-available`. **Optional, but required for CDS Hooks** (see below) |
 | Deployment | `Device.definition` → `DeviceDefinition`; `Device` → `Endpoint` | A deployed instance and its DICOM endpoints (optional) |
@@ -113,29 +112,35 @@ UIDs abbreviated: `…` = `1.2.840.10008.5.1.4.1.1.`. DICOM does not publish a F
 
 ### 2. How AI services are discovered
 
-The service definitions are stored on a FHIR server (a registry). A client searches them in three ways.
+The service definitions are stored on a FHIR server (a registry). Services are found by searching their **requirements** directly, with this guide's custom SearchParameters. FHIR defines no standard search parameter on `PlanDefinition.action.input` or `.output`, so the registry must load these SearchParameter resources once. The requirements are not repeated anywhere else for discovery (e.g. in `useContext`).
 
-**a) Standard search, no server configuration**, using `useContext`:
+**a) Search on the requirements** (at any action level, including alternatives):
+
+| SearchParameter | Indexes | Example |
+| --- | --- | --- |
+| [`input-modality`](SearchParameter-aiscap-input-modality.html) | input `codeFilter` on `series.modality` | `PlanDefinition?input-modality=http://dicom.nema.org/resources/ontology/DCM\|MR` |
+| [`input-body-site`](SearchParameter-aiscap-input-body-site.html) | input `codeFilter` on `series.bodySite.concept` | `PlanDefinition?input-body-site=http://snomed.info/sct\|69536005` (head) |
+| [`input-code`](SearchParameter-aiscap-input-code.html) | any input `codeFilter` code (modality, anatomy, MR sequence, ...) | `PlanDefinition?input-code=http://example.org/CodeSystem/aiscap-preferred-sequence\|flair` |
+| [`output-sop-class`](SearchParameter-aiscap-output-sop-class.html) | output format code and SOP Class UID | `PlanDefinition?output-sop-class=http://example.org/CodeSystem/aiscap-output-format\|segmentation` |
+| [`device-definition`](SearchParameter-aiscap-catalog-entry.html) | the catalog entry | `PlanDefinition?…&_include=PlanDefinition:device-definition` |
+
+Parameters combine with AND, e.g. *head MR in, Structured Report out*:
+
+```
+PlanDefinition?input-modality=http://dicom.nema.org/resources/ontology/DCM|MR
+              &input-body-site=http://snomed.info/sct|69536005
+              &output-sop-class=http://example.org/CodeSystem/aiscap-output-format|structured-report
+```
+
+Note that a search matches codes anywhere in the service, also across alternatives: a service with *CT of the head* **or** *MR of the thorax* matches `input-modality=CT&input-body-site=thorax`. The exact check (c) resolves this.
+
+**b) Standard metadata search** (no extra SearchParameters needed):
 
 | Question | Query |
 | --- | --- |
-| Services accepting CT | `PlanDefinition?context-type-value=focus$http://dicom.nema.org/resources/ontology/DCM\|CT` |
-| Services for the head | `PlanDefinition?context=http://snomed.info/sct\|69536005` |
 | Services by vendor | `PlanDefinition?publisher=Acme` |
+| A service by URL / version | `PlanDefinition?url=…&version=…` |
 | All AI services | `PlanDefinition?_profile=http://example.org/StructureDefinition/aiscap-plan-definition` (if instances declare `meta.profile`) |
-
-**b) Search on the requirements** with this guide's SearchParameters (to be loaded on the server). `input-code` indexes the codes of the input `codeFilter`s and `output-sop-class` the output formats and SOP Class UIDs, at any action level, including alternatives:
-
-| Question | Query |
-| --- | --- |
-| Input requirement includes MR | `PlanDefinition?input-code=http://dicom.nema.org/resources/ontology/DCM\|MR` |
-| Accepts FLAIR series | `PlanDefinition?input-code=http://example.org/CodeSystem/aiscap-preferred-sequence\|flair` |
-| Produces a Segmentation | `PlanDefinition?output-sop-class=http://example.org/CodeSystem/aiscap-output-format\|segmentation` |
-| Produces Comprehensive SR (exact SOP Class) | `PlanDefinition?output-sop-class=urn:ietf:rfc:3986\|urn:oid:1.2.840.10008.5.1.4.1.1.88.33` |
-| CT in, Segmentation out | `PlanDefinition?input-code=…DCM\|CT&output-sop-class=…aiscap-output-format\|segmentation` |
-| Service with its catalog entry | `PlanDefinition?…&_include=PlanDefinition:device-definition` |
-
-These queries were run on a HAPI FHIR R5 server loaded with the examples and return the expected services (R6 server: not yet available).
 
 **c) Exact check against a study.** Search narrows candidates by code. To decide whether a given study is suitable, the client evaluates the candidate's filters on the study's DICOM attributes (same-series rule, alternatives, comparisons). Value limits (slice thickness, age) are not searchable; they are checked in this step.
 

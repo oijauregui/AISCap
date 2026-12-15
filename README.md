@@ -18,14 +18,12 @@ classDiagram
 		class AIScapPlanDefinition {
 			<<PlanDefinition>>
 			url, version, title, publisher, description 1..1
-			useContext 1..n focus = modality / anatomy
 			actor.option.typeCanonical 1..1 AIScapDeviceDefinition
 			action.trigger 0..1 named-event imaging-study-available
 			trigger REQUIRED to be listed in CDS Hooks
 			action.selectionBehavior any = alternatives in sub-actions
 			action.input.requirement DataRequirement on ImagingStudy
 			action.output extension dicomSopClass + requirement ImagingSelection
-			rule aisp-1 a DICOM modality in useContext
 			rule aisp-2 each alternative lists series.modality codes
 			rule aisp-3 sub-actions are alternatives
 		}
@@ -97,6 +95,14 @@ classDiagram
 	}
 
 	namespace Search_parameters {
+		class AIScapInputModality {
+			<<SearchParameter>>
+			input-modality token
+		}
+		class AIScapInputBodySite {
+			<<SearchParameter>>
+			input-body-site token
+		}
 		class AIScapInputCode {
 			<<SearchParameter>>
 			input-code token
@@ -137,16 +143,18 @@ classDiagram
 	AIScapDevice --> AIScapDeviceDefinition : definition
 	AIScapDevice --> DICOMDimseEndpoint : endpoint ext
 	AIScapDevice --> DICOMWebEndpoint : endpoint ext
-	AIScapInputCode ..> InputRequirement : indexes codeFilter codes
+	AIScapInputModality ..> InputRequirement : indexes series.modality codes
+	AIScapInputBodySite ..> InputRequirement : indexes series.bodySite codes
+	AIScapInputCode ..> InputRequirement : indexes all codeFilter codes
 	AIScapOutputSopClassSearch ..> Output : indexes format and SOP Class UID
 	AIScapCatalogEntry ..> AIScapPlanDefinition : searches
 ```
 
 | Artifact | File | Role |
 |---|---|---|
-| `AIScapPlanDefinition` | [discovery.fsh](input/fsh/discovery.fsh) | One AI service: identity, discovery summary (`useContext`), input and output requirements |
+| `AIScapPlanDefinition` | [discovery.fsh](input/fsh/discovery.fsh) | One AI service: identity, input and output requirements |
 | `AIScapSliceThickness`, `AIScapMRSequence`, `AIScapPatientAge`, `AIScapDicomSopClass` | [discovery.fsh](input/fsh/discovery.fsh) | Extensions for DICOM attributes `ImagingStudy` lacks and for the output SOP Class, with DICOM mappings |
-| `input-code`, `output-sop-class`, `device-definition` | [discovery.fsh](input/fsh/discovery.fsh) | SearchParameters on `PlanDefinition` |
+| `input-modality`, `input-body-site`, `input-code`, `output-sop-class`, `device-definition` | [discovery.fsh](input/fsh/discovery.fsh) | SearchParameters on `PlanDefinition` |
 | `AIScapDeviceDefinition` / `AIScapDevice` | [profiles.fsh](input/fsh/profiles.fsh) | Catalog entry / deployed instance |
 | `DICOMDimseEndpoint` / `DICOMWebEndpoint` | [profiles.fsh](input/fsh/profiles.fsh) | DICOM endpoints of deployed instances |
 | Acme examples | [discovery-examples.fsh](input/fsh/discovery-examples.fsh) | Two services, catalog entries, a deployment |
@@ -161,7 +169,6 @@ One `PlanDefinition` (`AIScapPlanDefinition`) per service:
 |---|---|
 | Identity | `url`, `version`, `title`, `publisher`, `description` |
 | Catalog entry | `actor.option.typeCanonical` → `AIScapDeviceDefinition` (product data only; requirements are not repeated there) |
-| Discovery summary | `useContext` code `focus`: modalities (at least one DICOM code, rule `aisp-1`) and anatomy |
 | Input requirements | `action.input.requirement`: `DataRequirement` on `ImagingStudy` |
 | Output description | `action.output`: `extension[dicomSopClass]` + `requirement.type = ImagingSelection` |
 | CDS Hooks hook | `action.trigger` (0..1) named-event `imaging-study-available`. **Optional, but required for the service to be listed in CDS Hooks discovery** |
@@ -196,15 +203,19 @@ Each `action.output` is one DICOM object the service returns:
 
 ## 3. How AI services are discovered
 
-| Way | Example | Server setup |
-|---|---|---|
-| Standard search on `useContext` | `PlanDefinition?context-type-value=focus$http://dicom.nema.org/resources/ontology/DCM\|CT` | none |
-| Search on requirement codes (any action level) | `PlanDefinition?input-code=…DCM\|MR`, `?output-sop-class=…aiscap-output-format\|segmentation` | load the SearchParameters |
-| With catalog entry | `…&_include=PlanDefinition:device-definition` | load the SearchParameters; R6 server |
-| Exact check of a study | evaluate the candidate's filters on the study's DICOM attributes | client logic |
-| CDS Hooks discovery | `id`, `title`, `description` from the PlanDefinition; `hook` from `action.trigger`; only services **with** a trigger are listed | to be implemented |
+Services are found by searching their requirements with this guide's custom SearchParameters (FHIR has none on `PlanDefinition.action.input/output`; load them on the registry server). `useContext` is not used.
 
-The queries above were verified on a HAPI FHIR R5 server loaded with the examples, including codes inside alternatives (MR, FLAIR, head). Value limits (slice thickness, age) are not searchable.
+| SearchParameter | Example |
+|---|---|
+| `input-modality` | `PlanDefinition?input-modality=http://dicom.nema.org/resources/ontology/DCM\|MR` |
+| `input-body-site` | `PlanDefinition?input-body-site=http://snomed.info/sct\|69536005` |
+| `input-code` (any input code) | `PlanDefinition?input-code=http://example.org/CodeSystem/aiscap-preferred-sequence\|flair` |
+| `output-sop-class` | `PlanDefinition?output-sop-class=http://example.org/CodeSystem/aiscap-output-format\|segmentation` |
+| `device-definition` | `…&_include=PlanDefinition:device-definition` (R6 server) |
+
+Standard metadata search (`publisher`, `url`, `version`, `_profile`) works as usual. A search matches codes anywhere in a service, also across alternatives; the exact check of a study evaluates the candidate's filters on the study's DICOM attributes. Value limits (slice thickness, age) are not searchable. CDS Hooks discovery lists only services with an `action.trigger`.
+
+The searches were verified on a HAPI FHIR R5 server loaded with the examples and SearchParameters, including codes inside alternatives.
 
 ---
 

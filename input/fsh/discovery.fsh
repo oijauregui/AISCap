@@ -100,11 +100,6 @@ Title: "DICOM Tag Mapping"
 // AI service definition (discovery)
 // ============================================================================
 
-Invariant: aisp-1
-Description: "At least one useContext SHALL state an accepted DICOM modality (code = focus, value from the DICOM DCM code system)."
-Severity: #error
-Expression: "useContext.where(code.system = 'http://terminology.hl7.org/CodeSystem/usage-context-type' and code.code = 'focus' and value.ofType(CodeableConcept).coding.where(system = 'http://dicom.nema.org/resources/ontology/DCM').exists()).exists()"
-
 Invariant: aisp-2
 Description: "Each action without sub-actions SHALL have an ImagingStudy input requirement that lists the accepted modalities as explicit codes on series.modality."
 Severity: #error
@@ -119,23 +114,21 @@ Profile: AIScapPlanDefinition
 Parent: PlanDefinition
 Id: aiscap-plan-definition
 Title: "AI Service Definition"
-Description: """Discoverable description of an imaging AI service: who provides it, which data it needs, and what it produces. The service itself is invoked over DICOM; the requirements are expressed so that implementers can evaluate them on DICOM attributes.
-* `useContext` (code `focus`) carries the accepted modalities and anatomy for discovery with standard search parameters.
+Description: """Discoverable description of an imaging AI service: who provides it, which data it needs, and what it produces. The service itself is invoked over DICOM; the requirements are expressed so that implementers can evaluate them on DICOM attributes. Services are discovered by searching the requirements themselves with this guide's SearchParameters (input-modality, input-body-site, input-code, output-sop-class).
 * `actor.option.typeCanonical` points to the `AIScapDeviceDefinition` (the catalog entry).
 * `action.input.requirement` describes the required data as filters on `ImagingStudy`: `codeFilter` for codes (modality, body site, MR sequence) and `valueFilter` for values (slice thickness, patient age). DICOM attributes missing from `ImagingStudy` are addressed through the AIScap extensions, e.g. `series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value`. All filters of one requirement whose path starts with `series.` SHALL be satisfied by the **same series**.
 * Alternatives (e.g. *head CT up to 5 mm* **or** *head MR with T2/FLAIR*) are sub-actions of an action with `selectionBehavior = any`; each sub-action holds one complete set of input requirements.
 * `action.output` describes each DICOM object the service returns: `extension[dicomSopClass]` gives its generic format (Structured Report, Presentation State, Secondary Capture, Segmentation, ...) and optionally the exact SOP Class UID; `requirement.type` is `ImagingSelection`, FHIR's representation of a set of DICOM SOP instances (a requirement is mandatory for an output, rule pld-1).
 * `requirement.profile` is optional and informative: it can carry logic that filters cannot express, but it applies to FHIR data only.
 * `action.trigger` is **optional**, but **required for CDS Hooks**: only services whose top-level action has a `named-event` trigger (`imaging-study-available`) are advertised on a CDS Hooks discovery endpoint, with the trigger name as the hook. FHIR search discovery does not need it."""
-* obeys aisp-1 and aisp-2 and aisp-3
+* obeys aisp-2 and aisp-3
 * url 1..1
 * version 1..1
 * title 1..1
 * status 1..1
 * publisher 1..1
 * description 1..1
-* useContext 1..*
-* useContext ^short = "Accepted modality and anatomy (code = focus) for discovery"
+* useContext ^short = "Not used for discovery in this guide: search the input requirements instead (input-modality, input-body-site, input-code)"
 * actor 1..*
 * actor.option 1..*
 * actor.option.type = #device
@@ -163,10 +156,42 @@ Description: """Discoverable description of an imaging AI service: who provides 
 // Search parameters for discovery
 // ============================================================================
 
+Instance: AIScapInputModality
+InstanceOf: SearchParameter
+Title: "AI Service input modality"
+Description: "Searches AI service definitions by the accepted acquisition modality: the codes of input codeFilters on series.modality, at any action level (including alternatives)."
+Usage: #definition
+* id = "aiscap-input-modality"
+* url = "http://example.org/SearchParameter/aiscap-input-modality"
+* name = "AIScapInputModality"
+* status = #active
+* description = "PlanDefinition.action(.action)*.input.requirement.codeFilter where path = 'series.modality' (e.g. DCM|CT)."
+* code = #input-modality
+* base = #PlanDefinition
+* type = #token
+* expression = "PlanDefinition.repeat(action).input.requirement.codeFilter.where(path = 'series.modality').code"
+* processingMode = #normal
+
+Instance: AIScapInputBodySite
+InstanceOf: SearchParameter
+Title: "AI Service input body site"
+Description: "Searches AI service definitions by the accepted anatomy: the codes of input codeFilters on series.bodySite.concept, at any action level (including alternatives)."
+Usage: #definition
+* id = "aiscap-input-body-site"
+* url = "http://example.org/SearchParameter/aiscap-input-body-site"
+* name = "AIScapInputBodySite"
+* status = #active
+* description = "PlanDefinition.action(.action)*.input.requirement.codeFilter where path = 'series.bodySite.concept' (e.g. SNOMED CT 69536005 Head)."
+* code = #input-body-site
+* base = #PlanDefinition
+* type = #token
+* expression = "PlanDefinition.repeat(action).input.requirement.codeFilter.where(path = 'series.bodySite.concept').code"
+* processingMode = #normal
+
 Instance: AIScapInputCode
 InstanceOf: SearchParameter
 Title: "AI Service input code"
-Description: "Searches AI service definitions by codes in their input data requirements (e.g. accepted modality, anatomy, MR sequence), at any action level."
+Description: "Searches AI service definitions by any code in their input data requirements (modality, anatomy, MR sequence, ...), at any action level. Use input-modality or input-body-site for an exact match on one requirement."
 Usage: #definition
 * id = "aiscap-input-code"
 * url = "http://example.org/SearchParameter/aiscap-input-code"
