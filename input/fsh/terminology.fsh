@@ -60,7 +60,7 @@ Description: "Generic formats of DICOM objects produced by AI services. Extensib
 ValueSet: AIScapDicomSopClassVS
 Id: aiscap-dicom-sop-class
 Title: "DICOM SOP Classes for AI Service Outputs"
-Description: "DICOM Storage SOP Classes that AI services commonly return, identified by their SOP Class UID (DICOM PS3.4 Annex B, UIDs registered in PS3.6 Annex A) and coded as URIs (system urn:ietf:rfc:3986, code urn:oid:<UID>). DICOM does not publish a FHIR value set of SOP Classes; this is a local selection. Extensible: any other DICOM SOP Class UID may be used."
+Description: "DICOM Storage SOP Classes that AI services commonly return, identified by their SOP Class UID (DICOM PS3.4 Annex B, UIDs registered in PS3.6 Annex A) and coded as URIs (system urn:ietf:rfc:3986, code urn:oid: followed by the UID). DICOM does not publish a FHIR value set of SOP Classes; this is a local selection. Extensible: any other DICOM SOP Class UID may be used."
 * $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.11 "Basic Text SR Storage"
 * $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.22 "Enhanced SR Storage"
 * $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.33 "Comprehensive SR Storage"
