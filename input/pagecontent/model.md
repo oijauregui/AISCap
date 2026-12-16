@@ -175,17 +175,17 @@ classDiagram
 	click AcmeHemorrhageDetection href "PlanDefinition-AcmeHemorrhageDetection.html" "Example: Acme Intracranial Hemorrhage Detection"
 ```
 
-Click a box to open the profile, extension, search parameter or explanation. See the [Walkthrough](walkthrough.html) for how services are defined and discovered.
+Diagram links:
+
+* Service definition: [PlanDefinition](StructureDefinition-aiscap-plan-definition.html), [input requirements](walkthrough.html#11-input-requirements-filters-on-imagingstudy), [output description](walkthrough.html#13-output-description-dicom-sop-class-of-the-returned-objects), [ImagingStudy reference model](StructureDefinition-aiscap-imaging-study.html).
+* Extensions: [slice thickness](StructureDefinition-aiscap-slice-thickness.html), [MR sequence](StructureDefinition-aiscap-mr-sequence.html), [patient age](StructureDefinition-aiscap-patient-age.html), [DICOM SOP Class](StructureDefinition-aiscap-dicom-sop-class.html).
+* Catalog and deployment: [DeviceDefinition](StructureDefinition-AIScapDeviceDefinition.html), [Device](StructureDefinition-AIScapDevice.html), [DIMSE endpoint](StructureDefinition-DICOMDimseEndpoint.html), [DICOMweb endpoint](StructureDefinition-DICOMWebEndpoint.html).
+* Search parameters: [input modality](SearchParameter-aiscap-input-modality.html), [input body site](SearchParameter-aiscap-input-body-site.html), [input code](SearchParameter-aiscap-input-code.html), [output SOP class](SearchParameter-aiscap-output-sop-class.html), [device definition](SearchParameter-aiscap-catalog-entry.html).
+* Examples: [lung nodule detection](PlanDefinition-AcmeLungNoduleDetection.html), [intracranial hemorrhage detection](PlanDefinition-AcmeHemorrhageDetection.html).
+
+See the [Walkthrough](walkthrough.html) for how services are defined and discovered.
 
 > **`action.trigger` is optional, but required for CDS Hooks.** A service is only advertised on a CDS Hooks discovery endpoint if its top-level action has the `named-event` trigger `imaging-study-available`; the trigger name becomes the CDS Hooks hook. Discovery through FHIR search does not need it. See [CDS Hooks](cds-hooks.html).
-
-<!-- The IG template renders Mermaid in a sandboxed iframe, where relative links cannot resolve.
-     Rendering this page's diagrams inline (securityLevel 'loose') makes the click links work. -->
-<script>
-  document.addEventListener('DOMContentLoaded', function () {
-    if (window.mermaid) { mermaid.initialize({ securityLevel: 'loose' }); }
-  });
-</script>
 
 ### Device catalog model
 
@@ -335,7 +335,12 @@ classDiagram
 	click AcmeAIDimseEndpoint href "Endpoint-AcmeAIDimseEndpoint.html" "Example: Acme AI DIMSE endpoint"
 ```
 
-Click a box to open the FHIR resource, profile, extension, terminology or example instance.
+Diagram links:
+
+* FHIR resources: [DeviceDefinition](https://build.fhir.org/devicedefinition.html), [Device](https://build.fhir.org/device.html), [Endpoint](https://build.fhir.org/endpoint.html).
+* Profiles and extensions: [DeviceDefinition](StructureDefinition-AIScapDeviceDefinition.html), [Device](StructureDefinition-AIScapDevice.html), [endpoint reference](StructureDefinition-aiscap-endpoint-reference.html), [DIMSE endpoint](StructureDefinition-DICOMDimseEndpoint.html), [DICOMweb endpoint](StructureDefinition-DICOMWebEndpoint.html), [IP address](StructureDefinition-dicom-endpoint-ip-address.html), [port](StructureDefinition-dicom-endpoint-port.html).
+* Terminology: [DICOM connection type](CodeSystem-dicom-endpoint-connection-type.html), [DICOMweb connection types](ValueSet-dicomweb-connection-type.html).
+* Examples: [PACS DIMSE endpoint](Endpoint-PACSArchiveDimseEndpoint.html), [PACS DICOMweb endpoint](Endpoint-PACSArchiveDICOMWebEndpoint.html), [hemorrhage catalog entry](DeviceDefinition-AcmeHemorrhageAIService.html), [lung nodule catalog entry](DeviceDefinition-AcmeLungNoduleAIService.html), [deployed hemorrhage service](Device-AcmeHemorrhageDeviceAtHospital.html), [Acme AI DIMSE endpoint](Endpoint-AcmeAIDimseEndpoint.html).
 
 The `AIScapDeviceDefinition` (catalog entry) and `AIScapDevice` (deployment) are **optional**: vendor, version, intended use and endpoint are already in the `AIScapPlanDefinition`. They add product-level or deployment detail when needed and do not repeat the input or output requirements. The HL7 AI Transparency IG's `AI-Device` profile is FHIR R4, so this R6 guide cannot derive from it; its elements can be represented on these profiles where needed.
 
