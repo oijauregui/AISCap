@@ -107,6 +107,7 @@ Usage: #example
 * action[0].participant[+].actorId = "ai-service"
 * action[0].input[0].title = "Thorax CT series with slice thickness up to 2.5 mm, adult patient"
 * action[0].input[0].requirement.type = #ImagingStudy
+* action[0].input[0].requirement.profile = Canonical(AIScapImagingStudy)
 * action[0].input[0].requirement.codeFilter[0].path = "series.modality"
 * action[0].input[0].requirement.codeFilter[0].code = $DCM#CT "Computed Tomography"
 * action[0].input[0].requirement.codeFilter[1].path = "series.bodySite.concept"
@@ -155,6 +156,7 @@ Usage: #example
 * action[0].participant[+].actorId = "ai-service"
 * action[0].input[0].title = "Head CT series with slice thickness up to 5 mm, adult patient"
 * action[0].input[0].requirement.type = #ImagingStudy
+* action[0].input[0].requirement.profile = Canonical(AIScapImagingStudy)
 * action[0].input[0].requirement.codeFilter[0].path = "series.modality"
 * action[0].input[0].requirement.codeFilter[0].code = $DCM#CT "Computed Tomography"
 * action[0].input[0].requirement.codeFilter[1].path = "series.bodySite.concept"
@@ -173,3 +175,26 @@ Usage: #example
 * action[0].output[1].requirement.type = #ImagingSelection
 * action[0].output[1].extension[dicomSopClass].valueCodeableConcept.coding[format] = AIScapOutputFormat#structured-report "DICOM Structured Report"
 * action[0].output[1].extension[dicomSopClass].valueCodeableConcept.coding[sopClassUid] = $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.33 "Comprehensive SR Storage"
+
+// ============================================================================
+// Reference model example: a study as seen through the AIScap reference model,
+// built from the DICOM headers of the NLST chest CT sample (CC BY 4.0, TCIA).
+// Patient's Age (0010,1010) is not present in that anonymized sample.
+// ============================================================================
+
+Instance: NLSTChestCTStudy
+InstanceOf: AIScapImagingStudy
+Title: "NLST chest CT study (reference model view)"
+Description: "A chest CT screening study from the NLST collection, represented with the AIScap reference model from its DICOM headers."
+Usage: #example
+* identifier.system = "urn:dicom:uid"
+* identifier.value = "urn:oid:1.2.840.113654.2.55.33575893932308185246496913106863435791"
+* status = #available
+* subject.display = "NLST participant 112516"
+* description = "NLST-LSS"
+* series[0].uid = "1.2.840.113654.2.55.57669092321627294898588883865157458147"
+* series[0].number = 6
+* series[0].modality = $DCM#CT "Computed Tomography"
+* series[0].bodySite.concept = $SCT#816094009 "Thoracic cross-sectional segment of trunk"
+* series[0].numberOfInstances = 150
+* series[0].extension[sliceThickness].valueQuantity = 2 'mm' "mm"

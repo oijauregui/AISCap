@@ -40,6 +40,16 @@ classDiagram
 		}
 	}
 
+	namespace Reference_model {
+		class AIScapImagingStudy {
+			<<ImagingStudy profile>>
+			series.modality, series.bodySite
+			series.uid, series.instance.sopClass
+			extension patientAge, series.extension sliceThickness / mrSequence
+			DICOM mapping aiscap-dicom
+		}
+	}
+
 	namespace DICOM_attribute_extensions {
 		class AIScapSliceThickness {
 			<<Extension on ImagingStudy.series>>
@@ -132,9 +142,10 @@ classDiagram
 	AIScapPlanDefinition --> DICOMDimseEndpoint : actor.option.typeReference
 	AIScapPlanDefinition --> DICOMWebEndpoint : actor.option.typeReference
 	AIScapPlanDefinition ..> AIScapDeviceDefinition : actor.option.typeCanonical optional
-	InputRequirement ..> AIScapSliceThickness : filter path
-	InputRequirement ..> AIScapMRSequence : filter path
-	InputRequirement ..> AIScapPatientAge : filter path
+	InputRequirement ..> AIScapImagingStudy : filter paths, requirement.profile
+	AIScapImagingStudy *-- AIScapSliceThickness : series.extension
+	AIScapImagingStudy *-- AIScapMRSequence : series.extension
+	AIScapImagingStudy *-- AIScapPatientAge : extension
 	Output ..> AIScapDicomSopClass : extension dicomSopClass
 	AIScapDevice --> AIScapDeviceDefinition : definition
 	AIScapInputModality ..> InputRequirement : indexes series.modality codes
@@ -146,6 +157,7 @@ classDiagram
 	click AIScapPlanDefinition href "StructureDefinition-aiscap-plan-definition.html" "AIScapPlanDefinition profile"
 	click InputRequirement href "walkthrough.html#11-input-requirements-filters-on-imagingstudy" "Input requirements"
 	click Output href "walkthrough.html#13-output-description-dicom-sop-class-of-the-returned-objects" "Output description"
+	click AIScapImagingStudy href "StructureDefinition-aiscap-imaging-study.html" "AIScap ImagingStudy reference model"
 	click AIScapSliceThickness href "StructureDefinition-aiscap-slice-thickness.html" "Series Slice Thickness extension"
 	click AIScapMRSequence href "StructureDefinition-aiscap-mr-sequence.html" "Series MR Sequence extension"
 	click AIScapPatientAge href "StructureDefinition-aiscap-patient-age.html" "Patient Age at Study extension"

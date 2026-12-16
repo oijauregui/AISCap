@@ -1,0 +1,150 @@
+{
+  "resourceType": "PlanDefinition",
+  "id": "AcmeBrainMRVolumetry",
+  "actor": [
+    {
+      "id": "ai-service",
+      "title": "AI service",
+      "option": [
+        {
+          "type": "device",
+          "typeReference": {
+            "reference": "Endpoint/AcmeAIDimseEndpoint"
+          }
+        }
+      ]
+    }
+  ],
+  "action": [
+    {
+      "trigger": [
+        {
+          "type": "named-event",
+          "name": "imaging-study-available"
+        }
+      ],
+      "participant": [
+        {
+          "actorId": "ai-service"
+        }
+      ],
+      "input": [
+        {
+          "title": "Head MR series, T1-weighted, adult patient",
+          "requirement": {
+            "type": "ImagingStudy",
+            "profile": [
+              "http://example.org/StructureDefinition/aiscap-imaging-study"
+            ],
+            "codeFilter": [
+              {
+                "path": "series.modality",
+                "code": [
+                  {
+                    "system": "http://dicom.nema.org/resources/ontology/DCM",
+                    "code": "MR",
+                    "display": "Magnetic Resonance"
+                  }
+                ]
+              },
+              {
+                "path": "series.bodySite.concept",
+                "code": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "69536005",
+                    "display": "Head"
+                  }
+                ]
+              },
+              {
+                "path": "series.extension('http://example.org/StructureDefinition/aiscap-mr-sequence').value",
+                "code": [
+                  {
+                    "system": "http://example.org/CodeSystem/aiscap-preferred-sequence",
+                    "code": "t1-weighted",
+                    "display": "T1-weighted"
+                  }
+                ]
+              }
+            ],
+            "valueFilter": [
+              {
+                "path": "extension('http://example.org/StructureDefinition/aiscap-patient-age').value",
+                "comparator": "ge",
+                "valueQuantity": {
+                  "value": 18,
+                  "unit": "years",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "a"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "output": [
+        {
+          "title": "Brain structure segmentation",
+          "extension": [
+            {
+              "url": "http://example.org/StructureDefinition/aiscap-dicom-sop-class",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://example.org/CodeSystem/aiscap-output-format",
+                    "code": "segmentation",
+                    "display": "Segmentation"
+                  },
+                  {
+                    "system": "urn:ietf:rfc:3986",
+                    "code": "urn:oid:1.2.840.10008.5.1.4.1.1.66.4",
+                    "display": "Segmentation Storage"
+                  }
+                ]
+              }
+            }
+          ],
+          "requirement": {
+            "type": "ImagingSelection"
+          }
+        },
+        {
+          "title": "Volumetry report",
+          "extension": [
+            {
+              "url": "http://example.org/StructureDefinition/aiscap-dicom-sop-class",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://example.org/CodeSystem/aiscap-output-format",
+                    "code": "structured-report",
+                    "display": "DICOM Structured Report"
+                  },
+                  {
+                    "system": "urn:ietf:rfc:3986",
+                    "code": "urn:oid:1.2.840.10008.5.1.4.1.1.88.33",
+                    "display": "Comprehensive SR Storage"
+                  }
+                ]
+              }
+            }
+          ],
+          "requirement": {
+            "type": "ImagingSelection"
+          }
+        }
+      ],
+      "id": "brain-volumetry",
+      "title": "Measure brain volumes"
+    }
+  ],
+  "url": "http://example.org/PlanDefinition/AcmeBrainMRVolumetry",
+  "version": "1.0.0",
+  "name": "AcmeBrainMRVolumetry",
+  "title": "Acme Brain MR Volumetry",
+  "status": "active",
+  "publisher": "Acme Imaging AI",
+  "description": "Brain volumetry on T1-weighted head MR, adults. Produces a DICOM Segmentation and a Structured Report.",
+  "usage": "Intended use: automated measurement of brain structure volumes on T1-weighted MR in adults, to support the radiologist. Not for use as a stand-alone diagnosis."
+}

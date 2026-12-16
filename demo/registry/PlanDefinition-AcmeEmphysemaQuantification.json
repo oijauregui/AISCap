@@ -1,0 +1,140 @@
+{
+  "resourceType": "PlanDefinition",
+  "id": "AcmeEmphysemaQuantification",
+  "actor": [
+    {
+      "id": "ai-service",
+      "title": "AI service",
+      "option": [
+        {
+          "type": "device",
+          "typeReference": {
+            "reference": "Endpoint/AcmeAIDimseEndpoint"
+          }
+        }
+      ]
+    }
+  ],
+  "action": [
+    {
+      "trigger": [
+        {
+          "type": "named-event",
+          "name": "imaging-study-available"
+        }
+      ],
+      "participant": [
+        {
+          "actorId": "ai-service"
+        }
+      ],
+      "input": [
+        {
+          "title": "Thorax CT series with slice thickness up to 1.25 mm",
+          "requirement": {
+            "type": "ImagingStudy",
+            "profile": [
+              "http://example.org/StructureDefinition/aiscap-imaging-study"
+            ],
+            "codeFilter": [
+              {
+                "path": "series.modality",
+                "code": [
+                  {
+                    "system": "http://dicom.nema.org/resources/ontology/DCM",
+                    "code": "CT",
+                    "display": "Computed Tomography"
+                  }
+                ]
+              },
+              {
+                "path": "series.bodySite.concept",
+                "code": [
+                  {
+                    "system": "http://snomed.info/sct",
+                    "code": "816094009",
+                    "display": "Thoracic cross-sectional segment of trunk"
+                  }
+                ]
+              }
+            ],
+            "valueFilter": [
+              {
+                "path": "series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value",
+                "comparator": "le",
+                "valueQuantity": {
+                  "value": 1.25,
+                  "unit": "mm",
+                  "system": "http://unitsofmeasure.org",
+                  "code": "mm"
+                }
+              }
+            ]
+          }
+        }
+      ],
+      "output": [
+        {
+          "title": "Low-attenuation map",
+          "extension": [
+            {
+              "url": "http://example.org/StructureDefinition/aiscap-dicom-sop-class",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://example.org/CodeSystem/aiscap-output-format",
+                    "code": "parametric-map",
+                    "display": "Parametric Map"
+                  },
+                  {
+                    "system": "urn:ietf:rfc:3986",
+                    "code": "urn:oid:1.2.840.10008.5.1.4.1.1.30",
+                    "display": "Parametric Map Storage"
+                  }
+                ]
+              }
+            }
+          ],
+          "requirement": {
+            "type": "ImagingSelection"
+          }
+        },
+        {
+          "title": "Emphysema report",
+          "extension": [
+            {
+              "url": "http://example.org/StructureDefinition/aiscap-dicom-sop-class",
+              "valueCodeableConcept": {
+                "coding": [
+                  {
+                    "system": "http://example.org/CodeSystem/aiscap-output-format",
+                    "code": "structured-report",
+                    "display": "DICOM Structured Report"
+                  },
+                  {
+                    "system": "urn:ietf:rfc:3986",
+                    "code": "urn:oid:1.2.840.10008.5.1.4.1.1.88.33",
+                    "display": "Comprehensive SR Storage"
+                  }
+                ]
+              }
+            }
+          ],
+          "requirement": {
+            "type": "ImagingSelection"
+          }
+        }
+      ],
+      "id": "quantify-emphysema",
+      "title": "Quantify emphysema"
+    }
+  ],
+  "url": "http://example.org/PlanDefinition/AcmeEmphysemaQuantification",
+  "version": "1.0.0",
+  "name": "AcmeEmphysemaQuantification",
+  "title": "Acme Emphysema Quantification",
+  "status": "active",
+  "publisher": "Acme Imaging AI",
+  "description": "Quantifies emphysema on thin-slice chest CT (slice thickness up to 1.25 mm). Produces a DICOM Parametric Map and a Structured Report.",
+  "usage": "Intended use: quantitative assessment of low-attenuation lung areas on thin-slice chest CT, to support the radiologist. Not for use as a stand-alone diagnosis."
+}

@@ -194,7 +194,7 @@ All filters of one requirement must hold (AND):
 * Filter paths use the restricted "Simple" FHIRPath subset, which allows `.extension("url")`.
 * **Same-series rule:** filters whose path starts with `series.` must be satisfied by the same series.
 * **One set of requirements per service:** exactly one `action`, no sub-actions. A product that accepts different kinds of studies is published as separate PlanDefinitions.
-* `requirement.profile` is optional and informative (FHIR-only logic).
+* Filter paths are expressed against the **reference model** `AIScapImagingStudy` (`aiscap-imaging-study`), an ImagingStudy profile with these extensions and a DICOM mapping (`aiscap-dicom`). Implementers map it to their DICOM data once; `requirement.profile` points to it (informative).
 
 ### 2.2 Output description
 
@@ -232,7 +232,17 @@ The searches were verified on a HAPI FHIR R5 server loaded with the examples and
 | `AcmeLungNoduleDetection` | Thorax CT series up to 2.5 mm; age 18 or older | Segmentation + Structured Report |
 | `AcmeHemorrhageDetection` | Head CT series up to 5 mm; age 18 or older | Secondary Capture + Structured Report |
 
+`NLSTChestCTStudy` is an `AIScapImagingStudy` built from the NLST chest CT sample headers.
+
 Both services reference the endpoint `AcmeAIDimseEndpoint` and the optional catalog entries `AcmeLungNoduleAIService` / `AcmeHemorrhageAIService`; optional deployment `AcmeHemorrhageDeviceAtHospital`.
+
+### Demo: CDS Hooks discovery and study matching
+
+[`demo/`](demo/README.md) runs the whole flow locally: a HAPI FHIR registry with the custom SearchParameters, a CDS Hooks discovery server that adds the `input.data` (action.input verbatim) and `output.format` extensions, and a client that maps DICOM headers to `AIScapImagingStudy` and matches studies against the discovered services.
+
+```bash
+sushi build . && demo/run-demo.sh --patient-age 62
+```
 
 ---
 

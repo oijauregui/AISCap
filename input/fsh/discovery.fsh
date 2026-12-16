@@ -97,6 +97,49 @@ Title: "DICOM Tag Mapping"
 * -> "SOP Class UID (0008,0016) of the returned objects; coding[format] groups SOP Classes into the formats of the AIScapOutputFormat code system"
 
 // ============================================================================
+// Reference model: the DICOM study attributes that input requirements refer to
+// ============================================================================
+
+Alias: $DICOMCID29VS = http://dicom.nema.org/medical/dicom/current/output/chtml/part16/sect_CID_29.html
+Alias: $DICOMCID4VS = http://dicom.nema.org/medical/dicom/current/output/chtml/part16/sect_CID_4.html
+
+Profile: AIScapImagingStudy
+Parent: ImagingStudy
+Id: aiscap-imaging-study
+Title: "AIScap ImagingStudy (reference model)"
+Description: """Reference model of the DICOM study attributes that AI service input requirements refer to. The filter paths in `AIScapPlanDefinition.action.input.requirement` (`type = ImagingStudy`) are expressed against this profile, and every element used by a filter has a DICOM mapping (see the Mappings tab).
+
+Implementers map this profile to their DICOM data once. They do **not** need to create or store ImagingStudy resources: to check a study against a service's requirements they read the mapped DICOM attributes (or build a transient ImagingStudy from them) and evaluate the filters. New extensions referenced by a service's filters must be added to the implementer's mapping before the service can be matched automatically."""
+* identifier 1..*
+* identifier ^short = "Study Instance UID (system urn:dicom:uid, value urn:oid:<UID>)"
+* series 1..*
+* series.uid MS
+* series.modality MS
+* series.modality from $DICOMCID29VS (required)
+* series.bodySite MS
+* series.bodySite from $DICOMCID4VS (extensible)
+* series.extension contains
+    AIScapSliceThickness named sliceThickness 0..1 MS and
+    AIScapMRSequence named mrSequence 0..* MS
+* series.instance.sopClass MS
+* extension contains AIScapPatientAge named patientAge 0..1 MS
+
+Mapping: AIScapImagingStudyToDICOM
+Source: AIScapImagingStudy
+Target: "https://dicomstandard.org/current"
+Id: aiscap-dicom
+Title: "AIScap DICOM reference mapping"
+Description: "Mapping of the reference model elements used by AI service input requirements to DICOM attributes."
+* identifier -> "Study Instance UID (0020,000D)"
+* series.uid -> "Series Instance UID (0020,000E)"
+* series.modality -> "Modality (0008,0060)"
+* series.bodySite -> "Anatomic Region Sequence (0008,2218); or Body Part Examined (0018,0015) mapped to SNOMED CT through DICOM PS3.16 Annex L (e.g. CHEST -> 816094009 Thorax, HEAD -> 69536005 Head)"
+* series.extension[sliceThickness] -> "Slice Thickness (0018,0050) of the images in the series"
+* series.extension[mrSequence] -> "Scanning Sequence (0018,0020), Sequence Variant (0018,0021), Sequence Name (0018,0024) and related MR attributes; interpretation implementation-defined"
+* series.instance.sopClass -> "SOP Class UID (0008,0016)"
+* extension[patientAge] -> "Patient's Age (0010,1010); or computed from Patient's Birth Date (0010,0030) and Study Date (0008,0020)"
+
+// ============================================================================
 // AI service definition (discovery)
 // ============================================================================
 
@@ -153,7 +196,7 @@ Description: """Discoverable description of an imaging AI service: who provides 
 * action.input 1..*
 * action.input ^short = "Input requirements (all must hold)"
 * action.input.requirement 1..1
-* action.input.requirement.profile ^short = "Optional, informative profile for logic that filters cannot express"
+* action.input.requirement.profile ^short = "Reference model the filter paths are expressed against: AIScapImagingStudy (or a profile derived from it)"
 * action.output 1..*
 * action.output ^short = "A DICOM object returned by the service"
 * action.output.extension contains AIScapDicomSopClass named dicomSopClass 1..1

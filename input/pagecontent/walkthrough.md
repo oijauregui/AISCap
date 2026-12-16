@@ -55,6 +55,8 @@ Example of input data requirements and their representation in this model:
 | MR sequence | `series.extension('http://example.org/StructureDefinition/aiscap-mr-sequence').value` | Scanning Sequence (0018,0020), Sequence Name (0018,0024), … (interpretation implementation-defined) |
 | Patient age | `extension('http://example.org/StructureDefinition/aiscap-patient-age').value` | Patient's Age (0010,1010), or Patient's Birth Date (0010,0030) and Study Date (0008,0020) |
 
+All filter paths are expressed against the **[AIScap ImagingStudy reference model](StructureDefinition-aiscap-imaging-study.html)** (`AIScapImagingStudy`), a profile on `ImagingStudy` that includes these extensions and maps every element used by a filter to its DICOM attribute (see its Mappings tab; example: [NLST chest CT study](ImagingStudy-NLSTChestCTStudy.html)). Input requirements reference it in `requirement.profile`. Implementers map this profile to their DICOM data once; they do not need to create ImagingStudy resources.
+
 The first two rows follow the [ImagingStudy DICOM mapping](https://build.fhir.org/imagingstudy-mappings.html#dicom); the extensions carry their own DICOM mapping. The extensions are [Series Slice Thickness](StructureDefinition-aiscap-slice-thickness.html), [Series MR Sequence](StructureDefinition-aiscap-mr-sequence.html) and [Patient Age at Study](StructureDefinition-aiscap-patient-age.html).
 
 Example describing a input data requirement for a thorax CT with slice thickness up to 2.5 mm and patient age at least 18 years:
@@ -149,8 +151,10 @@ GET {baseUrl}/cds-services   →   { "services": [ ... one entry per AIScapPlanD
 | `description` | `description` | |
 | `prefetch` | `action.input.requirement` filters that have a **standard** FHIR search parameter | `series.modality` → `modality`, `series.bodySite.concept` → `body-site`, plus `patient={{context.patientId}}` |
 | `usageRequirements` | the remaining input filters, as text | Slice thickness, MR sequence, patient age: no standard search parameter, so they cannot be prefetch query parameters |
+| `extension` → `input.data` | `action.input`, **verbatim** | All input requirements as FHIR `DataRequirement`s on the reference model, including the filters that cannot be prefetch parameters. See 3.3 |
+| `extension` → `output.format` | per `action.output`: `title` and the `extension[dicomSopClass]` CodeableConcept | Format and SOP Class of each returned DICOM object. See 3.3 |
 
-Prefetch templates are FHIR queries that the CDS client runs against **its own** FHIR server, so they may only use standard search parameters. Requirements on extensions (slice thickness, MR sequence, age) stay in the PlanDefinition and are evaluated on the DICOM data (section 2c). The outputs (`action.output`), the provenance (`publisher`, `version`, `usage`) and the endpoint and catalog entry (`actor`) have no field in the discovery response; clients that need them read the PlanDefinition by its `id`.
+Prefetch templates are FHIR queries that the CDS client runs against **its own** FHIR server, so they may only use standard search parameters; requirements on extensions (slice thickness, MR sequence, age) cannot be prefetch parameters. The complete requirements and the outputs are therefore carried in the CDS Hooks `extension` object (`input.data`, `output.format`). The provenance (`publisher`, `version`, `usage`) and the endpoint and catalog entry (`actor`) have no field in the discovery response; clients that need them read the PlanDefinition by its `id`.
 
 #### 3.2 Worked example: Acme Lung Nodule Detection
 
@@ -218,11 +222,11 @@ Prefetch templates are FHIR queries that the CDS client runs against **its own**
 
 | Input filter | Standard search parameter? | Goes to |
 | --- | --- | --- |
-| `codeFilter` `series.modality` = DCM `CT` | ✅ `modality` | `prefetch` |
-| `codeFilter` `series.bodySite.concept` = SNOMED CT `816094009` (thorax) | ✅ `body-site` | `prefetch` |
-| `valueFilter` slice thickness `le` 2.5 mm | ❌ (extension) | `usageRequirements` |
-| `valueFilter` patient age `ge` 18 a | ❌ (extension) | `usageRequirements` |
-| `action.output` (Segmentation, Structured Report) | – | not in discovery (read the PlanDefinition) |
+| `codeFilter` `series.modality` = DCM `CT` | ✅ `modality` | `prefetch` and `input.data` |
+| `codeFilter` `series.bodySite.concept` = SNOMED CT `816094009` (thorax) | ✅ `body-site` | `prefetch` and `input.data` |
+| `valueFilter` slice thickness `le` 2.5 mm | ❌ (extension) | `input.data` (and `usageRequirements` text) |
+| `valueFilter` patient age `ge` 18 a | ❌ (extension) | `input.data` (and `usageRequirements` text) |
+| `action.output` (Segmentation, Structured Report) | – | `output.format` |
 | `publisher`, `version`, `usage`, `actor` (endpoint) | – | not in discovery; `usage` can be summarized in `usageRequirements` |
 
 **Step 3: the resulting entry in `GET {baseUrl}/cds-services`.**
@@ -231,21 +235,140 @@ Prefetch templates are FHIR queries that the CDS client runs against **its own**
 {
   "services": [
     {
-      "id": "AcmeLungNoduleDetection",
       "hook": "imaging-study-available",
       "title": "Acme Lung Nodule Detection",
       "description": "Detects and segments pulmonary nodules on chest CT (slice thickness up to 2.5 mm, adults). Produces a DICOM Segmentation and a TID 1500 SR.",
+      "id": "AcmeLungNoduleDetection",
       "prefetch": {
         "patient": "Patient/{{context.patientId}}",
         "studies": "ImagingStudy?patient={{context.patientId}}&modality=http://dicom.nema.org/resources/ontology/DCM|CT&body-site=http://snomed.info/sct|816094009"
       },
-      "usageRequirements": "Thorax CT series with slice thickness up to 2.5 mm; patient age 18 years or older. Returns a DICOM Segmentation and a DICOM Structured Report."
+      "usageRequirements": "Thorax CT series with slice thickness up to 2.5 mm, adult patient",
+      "extension": {
+        "input.data": [
+          {
+            "requirement": {
+              "profile": [
+                "http://example.org/StructureDefinition/aiscap-imaging-study"
+              ],
+              "codeFilter": [
+                {
+                  "code": [
+                    {
+                      "code": "CT",
+                      "system": "http://dicom.nema.org/resources/ontology/DCM",
+                      "display": "Computed Tomography"
+                    }
+                  ],
+                  "path": "series.modality"
+                },
+                {
+                  "code": [
+                    {
+                      "code": "816094009",
+                      "system": "http://snomed.info/sct",
+                      "display": "Thoracic cross-sectional segment of trunk"
+                    }
+                  ],
+                  "path": "series.bodySite.concept"
+                }
+              ],
+              "valueFilter": [
+                {
+                  "path": "series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value",
+                  "comparator": "le",
+                  "valueQuantity": {
+                    "value": 2.5,
+                    "code": "mm",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "mm"
+                  }
+                },
+                {
+                  "path": "extension('http://example.org/StructureDefinition/aiscap-patient-age').value",
+                  "comparator": "ge",
+                  "valueQuantity": {
+                    "value": 18,
+                    "code": "a",
+                    "system": "http://unitsofmeasure.org",
+                    "unit": "years"
+                  }
+                }
+              ],
+              "type": "ImagingStudy"
+            },
+            "title": "Thorax CT series with slice thickness up to 2.5 mm, adult patient"
+          }
+        ],
+        "output.format": [
+          {
+            "title": "Nodule segmentation",
+            "dicomSopClass": {
+              "coding": [
+                {
+                  "system": "http://example.org/CodeSystem/aiscap-output-format",
+                  "code": "segmentation",
+                  "display": "Segmentation"
+                },
+                {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.66.4",
+                  "display": "Segmentation Storage"
+                }
+              ]
+            }
+          },
+          {
+            "title": "Nodule measurement report",
+            "dicomSopClass": {
+              "coding": [
+                {
+                  "system": "http://example.org/CodeSystem/aiscap-output-format",
+                  "code": "structured-report",
+                  "display": "DICOM Structured Report"
+                },
+                {
+                  "system": "urn:ietf:rfc:3986",
+                  "code": "urn:oid:1.2.840.10008.5.1.4.1.1.88.34",
+                  "display": "Comprehensive 3D SR Storage"
+                }
+              ]
+            }
+          }
+        ]
+      }
     }
   ]
 }
 ```
 
-The prefetch returns the patient and the patient's thorax CT studies; whether a study also meets the slice-thickness and age limits is decided on its DICOM attributes. The `prefetch` keys (`patient`, `studies`) are chosen by the CDS service; the values are standard FHIR queries with CDS Hooks prefetch tokens. See [CDS Hooks](cds-hooks.html) for the general mapping.
+This is the entry produced by the demo discovery server (section 3.3). `input.data` repeats `action.input` verbatim and `output.format` lists the returned DICOM objects. The `prefetch` returns the patient and the patient's thorax CT studies for clients that use prefetch. The `prefetch` keys (`patient`, `studies`) are chosen by the CDS service; the values are standard FHIR queries with CDS Hooks prefetch tokens. See [CDS Hooks](cds-hooks.html) for the general mapping.
+
+#### 3.3 Discovery extensions and study matching
+
+CDS Hooks reserves the `extension` object on discovery entries for implementation-specific content. This guide uses two members:
+
+| Member | Content | Used for |
+| --- | --- | --- |
+| `input.data` | `action.input` of the PlanDefinition, verbatim: `DataRequirement`s on the [reference model](StructureDefinition-aiscap-imaging-study.html), with `codeFilter`s and `valueFilter`s | Deciding whether a study fits the service |
+| `output.format` | per `action.output`: `title` and the `dicomSopClass` CodeableConcept (format code, optional SOP Class UID) | Knowing which DICOM objects come back, e.g. to route a Structured Report to reporting and a Segmentation to the PACS |
+
+A DICOM-side client (PACS, router, orchestrator) uses them as follows:
+
+1. **Once:** map the reference model to its DICOM data (the profile's DICOM mapping). Before routing to a newly listed service, check that every `extension('url')` in its filter paths is in the mapping.
+2. **Per study:** read the DICOM headers and fill the reference model (a transient `ImagingStudy`).
+3. **Discover:** `GET /cds-services`, optionally narrowed with the registry SearchParameters (e.g. `?input-modality=…DCM|CT`).
+4. **Match:** for each service, evaluate the `input.data` filters on the study: all filters must hold, filters on `series.*` on the same series, and a missing value counts as unknown, never as met.
+5. **Route** the study to the matching services; `output.format` says what they return.
+
+A runnable implementation of steps 2–5 (HAPI FHIR registry with this guide's SearchParameters, a CDS Hooks discovery server with these extensions, and a matching client for DICOM folders) is in the [`demo` folder](https://github.com/oijauregui/AISCap/tree/main/demo) of the repository. With the NLST chest CT sample (CT, thorax, 2 mm, no patient age in the headers) it reports:
+
+| Service | Result | Reason |
+| --- | --- | --- |
+| Acme Lung Nodule Detection | INCOMPLETE (MATCH with `--patient-age`) | CT, thorax and 2 mm fit; patient age unknown |
+| Acme Emphysema Quantification (demo only) | NO MATCH | needs slice thickness up to 1.25 mm |
+| Acme Intracranial Hemorrhage Detection | NO MATCH | needs head |
+| Acme Brain MR Volumetry (demo only) | not returned | the discovery search by `input-modality=CT` excludes MR services |
 
 ### 4. AI Transparency on FHIR
 
