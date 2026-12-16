@@ -17,8 +17,12 @@ classDiagram
 	namespace Service_definition {
 		class AIScapPlanDefinition {
 			<<PlanDefinition>>
-			url, version, title, publisher, description 1..1
-			actor.option.typeCanonical 1..1 AIScapDeviceDefinition
+			url, title, description 1..1
+			publisher 1..1 = vendor
+			version 1..1 = AI service version
+			usage 1..1 = intended use
+			actor.option.typeReference Endpoint
+			actor.option.typeCanonical 0..1 DeviceDefinition
 			action.trigger 0..1 named-event imaging-study-available
 			trigger REQUIRED to be listed in CDS Hooks
 			action.selectionBehavior any = alternatives in sub-actions
@@ -26,6 +30,7 @@ classDiagram
 			action.output extension dicomSopClass + requirement ImagingSelection
 			rule aisp-2 each alternative lists series.modality codes
 			rule aisp-3 sub-actions are alternatives
+			rule aisp-4 actor option references something
 		}
 		class InputRequirement {
 			<<DataRequirement>>
@@ -72,16 +77,16 @@ classDiagram
 
 	namespace Catalog_and_deployment {
 		class AIScapDeviceDefinition {
-			<<DeviceDefinition>>
+			<<DeviceDefinition, optional>>
 			url, version
 			identifier[AIServiceID] 1..1
 			deviceName, deviceVersion 1..1
 			manufacturer 1..1
 		}
 		class AIScapDevice {
-			<<Device>>
+			<<Device, optional>>
 			definition 1..1 canonical AIScapDeviceDefinition
-			extension[endpoint] 1..n
+			extension[endpoint] 0..n
 		}
 		class DICOMDimseEndpoint {
 			<<Endpoint>>
@@ -135,14 +140,14 @@ classDiagram
 
 	AIScapPlanDefinition *-- InputRequirement : action.input
 	AIScapPlanDefinition *-- Output : action.output
-	AIScapPlanDefinition --> AIScapDeviceDefinition : actor.option.typeCanonical
+	AIScapPlanDefinition --> DICOMDimseEndpoint : actor.option.typeReference
+	AIScapPlanDefinition --> DICOMWebEndpoint : actor.option.typeReference
+	AIScapPlanDefinition ..> AIScapDeviceDefinition : actor.option.typeCanonical optional
 	InputRequirement ..> AIScapSliceThickness : filter path
 	InputRequirement ..> AIScapMRSequence : filter path
 	InputRequirement ..> AIScapPatientAge : filter path
 	Output ..> AIScapDicomSopClass : extension dicomSopClass
 	AIScapDevice --> AIScapDeviceDefinition : definition
-	AIScapDevice --> DICOMDimseEndpoint : endpoint ext
-	AIScapDevice --> DICOMWebEndpoint : endpoint ext
 	AIScapInputModality ..> InputRequirement : indexes series.modality codes
 	AIScapInputBodySite ..> InputRequirement : indexes series.bodySite codes
 	AIScapInputCode ..> InputRequirement : indexes all codeFilter codes
@@ -155,7 +160,7 @@ classDiagram
 | `AIScapPlanDefinition` | [discovery.fsh](input/fsh/discovery.fsh) | One AI service: identity, input and output requirements |
 | `AIScapSliceThickness`, `AIScapMRSequence`, `AIScapPatientAge`, `AIScapDicomSopClass` | [discovery.fsh](input/fsh/discovery.fsh) | Extensions for DICOM attributes `ImagingStudy` lacks and for the output SOP Class, with DICOM mappings |
 | `input-modality`, `input-body-site`, `input-code`, `output-sop-class`, `device-definition` | [discovery.fsh](input/fsh/discovery.fsh) | SearchParameters on `PlanDefinition` |
-| `AIScapDeviceDefinition` / `AIScapDevice` | [profiles.fsh](input/fsh/profiles.fsh) | Catalog entry / deployed instance |
+| `AIScapDeviceDefinition` / `AIScapDevice` | [profiles.fsh](input/fsh/profiles.fsh) | Optional catalog entry / deployed instance |
 | `DICOMDimseEndpoint` / `DICOMWebEndpoint` | [profiles.fsh](input/fsh/profiles.fsh) | DICOM endpoints of deployed instances |
 | Acme examples | [discovery-examples.fsh](input/fsh/discovery-examples.fsh) | Two services, catalog entries, a deployment |
 
@@ -167,8 +172,10 @@ One `PlanDefinition` (`AIScapPlanDefinition`) per service:
 
 | Part | Element |
 |---|---|
-| Identity | `url`, `version`, `title`, `publisher`, `description` |
-| Catalog entry | `actor.option.typeCanonical` → `AIScapDeviceDefinition` (product data only; requirements are not repeated there) |
+| Identity | `url`, `title`, `description` |
+| Provenance | `publisher` (vendor), `version` (AI service version), `usage` (intended use), all 1..1 |
+| Runtime endpoint | `actor.option.typeReference` → `Endpoint` (`type = device`) |
+| Catalog entry (optional) | `actor.option.typeCanonical` → `AIScapDeviceDefinition` |
 | Input requirements | `action.input.requirement`: `DataRequirement` on `ImagingStudy` |
 | Output description | `action.output`: `extension[dicomSopClass]` + `requirement.type = ImagingSelection` |
 | CDS Hooks hook | `action.trigger` (0..1) named-event `imaging-study-available`. **Optional, but required for the service to be listed in CDS Hooks discovery** |
@@ -226,7 +233,7 @@ The searches were verified on a HAPI FHIR R5 server loaded with the examples and
 | `AcmeLungNoduleDetection` | Thorax CT series up to 2.5 mm; age 18 or older | Segmentation + Structured Report |
 | `AcmeHemorrhageDetection` | Head CT up to 5 mm **or** head MR T2/FLAIR; age 18 or older | Secondary Capture + Structured Report |
 
-Catalog entries `AcmeLungNoduleAIService`, `AcmeHemorrhageAIService`; deployment `AcmeHemorrhageDeviceAtHospital` → `AcmeAIDimseEndpoint`.
+Both services reference the endpoint `AcmeAIDimseEndpoint` and the optional catalog entries `AcmeLungNoduleAIService` / `AcmeHemorrhageAIService`; optional deployment `AcmeHemorrhageDeviceAtHospital`.
 
 ---
 

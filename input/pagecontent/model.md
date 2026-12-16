@@ -7,8 +7,12 @@ classDiagram
 	namespace Service_definition {
 		class AIScapPlanDefinition {
 			<<PlanDefinition>>
-			url, version, title, publisher, description 1..1
-			actor.option.typeCanonical 1..1 AIScapDeviceDefinition
+			url, title, description 1..1
+			publisher 1..1 = vendor
+			version 1..1 = AI service version
+			usage 1..1 = intended use
+			actor.option.typeReference Endpoint
+			actor.option.typeCanonical 0..1 DeviceDefinition
 			action.trigger 0..1 named-event imaging-study-available
 			trigger REQUIRED to be listed in CDS Hooks
 			action.selectionBehavior any = alternatives in sub-actions
@@ -16,6 +20,7 @@ classDiagram
 			action.output extension dicomSopClass + requirement ImagingSelection
 			rule aisp-2 each alternative lists series.modality codes
 			rule aisp-3 sub-actions are alternatives
+			rule aisp-4 actor option references something
 		}
 		class InputRequirement {
 			<<DataRequirement>>
@@ -62,16 +67,16 @@ classDiagram
 
 	namespace Catalog_and_deployment {
 		class AIScapDeviceDefinition {
-			<<DeviceDefinition>>
+			<<DeviceDefinition, optional>>
 			url, version
 			identifier[AIServiceID] 1..1
 			deviceName, deviceVersion 1..1
 			manufacturer 1..1
 		}
 		class AIScapDevice {
-			<<Device>>
+			<<Device, optional>>
 			definition 1..1 canonical AIScapDeviceDefinition
-			extension[endpoint] 1..n
+			extension[endpoint] 0..n
 		}
 		class DICOMDimseEndpoint {
 			<<Endpoint>>
@@ -125,14 +130,14 @@ classDiagram
 
 	AIScapPlanDefinition *-- InputRequirement : action.input
 	AIScapPlanDefinition *-- Output : action.output
-	AIScapPlanDefinition --> AIScapDeviceDefinition : actor.option.typeCanonical
+	AIScapPlanDefinition --> DICOMDimseEndpoint : actor.option.typeReference
+	AIScapPlanDefinition --> DICOMWebEndpoint : actor.option.typeReference
+	AIScapPlanDefinition ..> AIScapDeviceDefinition : actor.option.typeCanonical optional
 	InputRequirement ..> AIScapSliceThickness : filter path
 	InputRequirement ..> AIScapMRSequence : filter path
 	InputRequirement ..> AIScapPatientAge : filter path
 	Output ..> AIScapDicomSopClass : extension dicomSopClass
 	AIScapDevice --> AIScapDeviceDefinition : definition
-	AIScapDevice --> DICOMDimseEndpoint : endpoint ext
-	AIScapDevice --> DICOMWebEndpoint : endpoint ext
 	AIScapInputModality ..> InputRequirement : indexes series.modality codes
 	AIScapInputBodySite ..> InputRequirement : indexes series.bodySite codes
 	AIScapInputCode ..> InputRequirement : indexes all codeFilter codes
@@ -321,15 +326,15 @@ classDiagram
 
 Click a box to open the FHIR resource, profile, extension, terminology or example instance.
 
-The `AIScapDeviceDefinition` is the catalog entry (product identity, manufacturer, version, intended use). It does not repeat the input or output requirements; those are stated only in the `AIScapPlanDefinition`.
+The `AIScapDeviceDefinition` (catalog entry) and `AIScapDevice` (deployment) are **optional**: vendor, version, intended use and endpoint are already in the `AIScapPlanDefinition`. They add product-level or deployment detail when needed and do not repeat the input or output requirements. The HL7 AI Transparency IG's `AI-Device` profile is FHIR R4, so this R6 guide cannot derive from it; its elements can be represented on these profiles where needed.
 
-`Device` has no native Endpoint reference in the selected FHIR R6 snapshot, so `AIScapDevice` uses the `AIScapEndpointReference` extension to reference either endpoint profile. `Device.definition` is constrained to the `AIScapDeviceDefinition` DeviceDefinition profile.
+`Device` has no native Endpoint reference in the selected FHIR R6 snapshot, so `AIScapDevice` can use the optional `AIScapEndpointReference` extension; the primary place for a service's endpoint is `AIScapPlanDefinition.actor.option.typeReference`. `Device.definition` is constrained to the `AIScapDeviceDefinition` DeviceDefinition profile.
 
 `DICOMWebEndpoint` uses the standard FHIR Endpoint Connection Type codes for QIDO-RS, WADO-RS, STOW-RS, and WADO-URI. DICOMweb payload media types are carried in `Endpoint.payload.mimeType`.
 
 ### AI service discovery
 
-Each AI service is an `AIScapPlanDefinition`; its catalog entry is an `AIScapDeviceDefinition`.
+Each AI service is an `AIScapPlanDefinition`. It carries its own provenance: `publisher` (vendor), `version`, `usage` (intended use), and its runtime DICOM endpoint in `actor.option.typeReference` (`type = device`). An `AIScapDeviceDefinition` catalog entry (`actor.option.typeCanonical`) and an `AIScapDevice` deployment are optional.
 
 * `action.input.requirement` is a `DataRequirement` on `ImagingStudy` with `codeFilter`s (modality, body site, MR sequence) and `valueFilter`s (slice thickness, patient age). DICOM attributes missing from `ImagingStudy` are extensions, referenced in filter paths with `extension('url')`. Filters on `series.*` apply to the same series.
 * Alternatives are sub-actions of an action with `selectionBehavior = any`.

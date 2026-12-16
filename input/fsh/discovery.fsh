@@ -110,30 +110,42 @@ Description: "An action with sub-actions SHALL have selectionBehavior 'any' and 
 Severity: #error
 Expression: "repeat(action).where(action.exists()).all(selectionBehavior = 'any' and input.empty())"
 
+Invariant: aisp-4
+Description: "Each actor option SHALL reference a catalog entry (typeCanonical, DeviceDefinition) or a runtime endpoint (typeReference, Endpoint)."
+Severity: #error
+Expression: "actor.option.all(typeCanonical.exists() or typeReference.exists())"
+
 Profile: AIScapPlanDefinition
 Parent: PlanDefinition
 Id: aiscap-plan-definition
 Title: "AI Service Definition"
 Description: """Discoverable description of an imaging AI service: who provides it, which data it needs, and what it produces. The service itself is invoked over DICOM; the requirements are expressed so that implementers can evaluate them on DICOM attributes. Services are discovered by searching the requirements themselves with this guide's SearchParameters (input-modality, input-body-site, input-code, output-sop-class).
-* `actor.option.typeCanonical` points to the `AIScapDeviceDefinition` (the catalog entry).
+* Provenance: `publisher` is the vendor/manufacturer, `version` the version of the AI service, `usage` its intended use.
+* `actor.option` (type `device`): `typeReference` points to the runtime DICOM `Endpoint`; `typeCanonical` optionally points to an `AIScapDeviceDefinition` catalog entry.
 * `action.input.requirement` describes the required data as filters on `ImagingStudy`: `codeFilter` for codes (modality, body site, MR sequence) and `valueFilter` for values (slice thickness, patient age). DICOM attributes missing from `ImagingStudy` are addressed through the AIScap extensions, e.g. `series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value`. All filters of one requirement whose path starts with `series.` SHALL be satisfied by the **same series**.
 * Alternatives (e.g. *head CT up to 5 mm* **or** *head MR with T2/FLAIR*) are sub-actions of an action with `selectionBehavior = any`; each sub-action holds one complete set of input requirements.
 * `action.output` describes each DICOM object the service returns: `extension[dicomSopClass]` gives its generic format (Structured Report, Presentation State, Secondary Capture, Segmentation, ...) and optionally the exact SOP Class UID; `requirement.type` is `ImagingSelection`, FHIR's representation of a set of DICOM SOP instances (a requirement is mandatory for an output, rule pld-1).
 * `requirement.profile` is optional and informative: it can carry logic that filters cannot express, but it applies to FHIR data only.
 * `action.trigger` is **optional**, but **required for CDS Hooks**: only services whose top-level action has a `named-event` trigger (`imaging-study-available`) are advertised on a CDS Hooks discovery endpoint, with the trigger name as the hook. FHIR search discovery does not need it."""
-* obeys aisp-2 and aisp-3
+* obeys aisp-2 and aisp-3 and aisp-4
 * url 1..1
 * version 1..1
+* version ^short = "Version of the AI service (by convention the AI software version)"
 * title 1..1
 * status 1..1
 * publisher 1..1
+* publisher ^short = "Vendor / manufacturer of the AI service"
 * description 1..1
+* usage 1..1
+* usage ^short = "Intended use of the AI service"
 * useContext ^short = "Not used for discovery in this guide: search the input requirements instead (input-modality, input-body-site, input-code)"
-* actor 1..*
+* actor ^short = "The AI service as participant: its runtime endpoint and/or catalog entry"
 * actor.option 1..*
 * actor.option.type = #device
-* actor.option.typeCanonical 1..1
+* actor.option.typeReference only Reference(DICOMDimseEndpoint or DICOMWebEndpoint)
+* actor.option.typeReference ^short = "Runtime DICOM endpoint of the AI service"
 * actor.option.typeCanonical only Canonical(AIScapDeviceDefinition)
+* actor.option.typeCanonical ^short = "Optional catalog entry (DeviceDefinition) of the AI service"
 * action 1..*
 * action.trigger 0..1
 * action.trigger ^short = "CDS Hooks hook. Optional, but REQUIRED for the service to be advertised via CDS Hooks"

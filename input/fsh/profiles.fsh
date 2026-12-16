@@ -24,7 +24,7 @@ Description: "An Endpoint for DICOM DIMSE connections with an AE Title, environm
 
 Profile: AIScapDeviceDefinition
 Parent: DeviceDefinition
-Description: "Catalog entry of an AI service: product identity, manufacturer, version and intended use. The input and output requirements are not repeated here; they are stated in the AIScapPlanDefinition that references this DeviceDefinition."
+Description: "Optional catalog entry of an AI service (product identity, manufacturer, version, intended use). Vendor, version and intended use of a service are stated in the AIScapPlanDefinition itself; this DeviceDefinition adds product-level detail when needed. The input and output requirements are not repeated here."
 * identifier 1..*
 * identifier ^slicing.discriminator.type = #value
 * identifier ^slicing.discriminator.path = "type.text"
@@ -43,11 +43,11 @@ Description: "Catalog entry of an AI service: product identity, manufacturer, ve
 
 Profile: AIScapDevice
 Parent: Device
-Description: "A deployed AI Service device instance linked to its DeviceDefinition and one or more DICOM endpoints."
+Description: "Optional: a deployed instance of an AI service, linked to its DeviceDefinition. The runtime endpoint of a service is primarily stated in AIScapPlanDefinition.actor.option.typeReference; the endpoint extension here is optional."
 * definition 1..1
 * definition only canonical
 * definition ^type.targetProfile = "http://example.org/StructureDefinition/AIScapDeviceDefinition"
-* extension contains AIScapEndpointReference named endpoint 1..*
+* extension contains AIScapEndpointReference named endpoint 0..*
 
 Profile: DICOMWebEndpoint
 Parent: Endpoint

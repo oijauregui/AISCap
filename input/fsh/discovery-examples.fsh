@@ -93,10 +93,13 @@ Usage: #example
 * status = #active
 * publisher = "Acme Imaging AI"
 * description = "Detects and segments pulmonary nodules on chest CT (slice thickness up to 2.5 mm, adults). Produces a DICOM Segmentation and a TID 1500 SR."
+* usage = "Intended use: computer-aided detection and segmentation of pulmonary nodules on chest CT in adults, to support the radiologist. Not for use as a stand-alone diagnosis."
 * actor[+].id = "ai-service"
 * actor[=].title = "AI service"
 * actor[=].option[+].type = #device
 * actor[=].option[=].typeCanonical = Canonical(AcmeLungNoduleAIService)
+* actor[=].option[+].type = #device
+* actor[=].option[=].typeReference = Reference(AcmeAIDimseEndpoint)
 * action[0].id = "detect-lung-nodules"
 * action[0].title = "Detect and segment lung nodules"
 * action[0].trigger.type = #named-event
@@ -140,10 +143,13 @@ Usage: #example
 * status = #active
 * publisher = "Acme Imaging AI"
 * description = "Triage of intracranial hemorrhage on head CT (slice thickness up to 5 mm) or head MR (T2-weighted or FLAIR), adults. Produces a Secondary Capture overlay and a Comprehensive SR."
+* usage = "Intended use: triage and notification of suspected intracranial hemorrhage on head CT or MR in adults, to prioritize the radiologist worklist. Not for use as a stand-alone diagnosis."
 * actor[+].id = "ai-service"
 * actor[=].title = "AI service"
 * actor[=].option[+].type = #device
 * actor[=].option[=].typeCanonical = Canonical(AcmeHemorrhageAIService)
+* actor[=].option[+].type = #device
+* actor[=].option[=].typeReference = Reference(AcmeAIDimseEndpoint)
 * action[0].id = "detect-hemorrhage"
 * action[0].title = "Detect intracranial hemorrhage"
 * action[0].trigger.type = #named-event

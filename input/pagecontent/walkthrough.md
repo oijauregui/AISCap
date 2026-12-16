@@ -1,25 +1,21 @@
 {% raw %}
-This page walks through how an imaging AI service is **defined** and how it is **discovered**, and lists what is still open.
-
-The AI services themselves are invoked over DICOM (DIMSE, DICOMweb, UPS). FHIR is used only to describe and find them, so every requirement below is written so that an implementer can evaluate it on DICOM attributes without building FHIR resources.
-
 ### 1. How an AI service is defined
 
-One AI service = one `PlanDefinition` ([AIScapPlanDefinition](StructureDefinition-aiscap-plan-definition.html)) as defined in [FHIR CLinical reasoning module](https://build.fhir.org/clinicalreasoning-cds-on-fhir.html#consuming-decision-support) plus a catalog entry `DeviceDefinition` ([AIScapDeviceDefinition](StructureDefinition-AIScapDeviceDefinition.html)).
+One AI service = one `PlanDefinition` resource ([AIScapPlanDefinition](StructureDefinition-aiscap-plan-definition.html)) that represents Clinical Decision Support services as defined in the [FHIR Clinical reasoning module](https://build.fhir.org/clinicalreasoning-cds-on-fhir.html#consuming-decision-support). The PlanDefinition itself carries the service's provenance (vendor, version, intended use) and its runtime endpoint; a catalog entry `DeviceDefinition` ([AIScapDeviceDefinition](StructureDefinition-AIScapDeviceDefinition.html)) and a deployed `Device` are optional.
 
 
 ```mermaid
 flowchart LR
-  PD["PlanDefinition<br/>AIScapPlanDefinition<br/>title, version, publisher, description"]
-  DD["DeviceDefinition<br/>AIScapDeviceDefinition<br/>manufacturer, version, regulatory, intended use"]
-  DEV["Device<br/>AIScapDevice"]
+  PD["PlanDefinition<br/>AIScapPlanDefinition<br/>publisher = vendor, version, usage = intended use<br/>title, description"]
   EP["Endpoint<br/>DICOM DIMSE / DICOMweb"]
+  DD["DeviceDefinition<br/>AIScapDeviceDefinition<br/>(optional catalog entry)"]
+  DEV["Device<br/>AIScapDevice<br/>(optional deployment)"]
   ACT["action<br/>trigger imaging-study-available<br/>(optional; required for CDS Hooks)"]
   IN["input.requirement<br/>type ImagingStudy<br/>codeFilter + valueFilter"]
   OUT["output<br/>extension dicomSopClass: SR, PR, SC, SEG, ...<br/>requirement.type ImagingSelection"]
-  PD -- "actor.option.typeCanonical" --> DD
-  DEV -- "definition" --> DD
-  DEV -- "endpoint extension" --> EP
+  PD -- "actor.option.typeReference" --> EP
+  PD -. "actor.option.typeCanonical (optional)" .-> DD
+  DEV -. "definition" .-> DD
   PD --> ACT
   ACT --> IN
   ACT --> OUT
@@ -28,14 +24,22 @@ flowchart LR
 
 | Part | Element | Content |
 | --- | --- | --- |
-| Identity | `url`, `version`, `title`, `publisher`, `description`, `status` | Who provides the service and what it does |
-| Catalog entry | `actor.option.typeCanonical` → `AIScapDeviceDefinition` | Product data: manufacturer, version, intended use, identifiers. Requirements are not repeated there |
+| Identity | `url`, `title`, `description`, `status` | What the service is and does |
+| Vendor / manufacturer | `publisher` (1..1) | Who provides the AI service |
+| Version | `version` (1..1) | Version of the AI service; by convention the AI software version |
+| Intended use | `usage` (1..1) | Clinical intended use of the AI service (markdown) |
+| Runtime endpoint | `actor.option.typeReference` → `Endpoint` (`type = device`) | DICOM DIMSE / DICOMweb endpoint the service receives studies on (optional) |
+| Catalog entry | `actor.option.typeCanonical` → `AIScapDeviceDefinition` (`type = device`) | Optional product-level detail. Requirements are not repeated there |
 | Input requirements | `action.input.requirement` | Filters on `ImagingStudy` (section 1.1). They are also what services are searched on (section 2) |
 | Output description | `action.output` | DICOM SOP Class of each returned object (format + optional UID), in `extension[dicomSopClass]` (section 1.3) |
 | CDS Hooks hook | `action.trigger` (0..1) | `named-event` `imaging-study-available`. **Optional, but required for CDS Hooks** (see below) |
-| Deployment | `Device.definition` → `DeviceDefinition`; `Device` → `Endpoint` | A deployed instance and its DICOM endpoints (optional) |
+| Deployment | `Device.definition` → `DeviceDefinition` | Optional deployed instance (see note below) |
 
 > **`action.trigger` is optional, but required for CDS Hooks.** Leave it out if the service only needs to be found through FHIR search. Add it (`type = named-event`, `name = imaging-study-available`, on the top-level action) if the service must be advertised on a CDS Hooks discovery endpoint: services without it are not listed there, and the trigger name becomes the CDS Hooks hook.
+
+Every actor option states `type = device` and references the endpoint, the catalog entry, or both (rule `aisp-4`). Example: `actor.option[0]` = `typeReference` → `Endpoint/AcmeAIDimseEndpoint`, `actor.option[1]` = `typeCanonical` → `DeviceDefinition/AcmeLungNoduleAIService`.
+
+> **DeviceDefinition / Device are optional.** Vendor, version, intended use and endpoint are in the PlanDefinition, so a service can be fully described without them. They can be added for product-level or deployment detail. The HL7 [AI Transparency IG](https://build.fhir.org/ig/HL7/aitransparency-ig/branches/main/en/StructureDefinition-AI-Device.html) defines an `AI-Device` profile on `Device` for describing AI systems, but it is based on FHIR R4 (4.0.1) and still a CI build, so this R6 guide cannot depend on it or derive from it. Its elements (manufacturer, name, version, type, model card) can be represented on `AIScapDevice` / `AIScapDeviceDefinition` where needed.
 
 #### 1.1 Input requirements: filters on ImagingStudy
 
@@ -133,7 +137,7 @@ Note that a search matches codes anywhere in the service, also across alternativ
 
 **CDS Hooks.** Services can also be discovered through a CDS Hooks discovery endpoint; see [section 3](#3-integration-with-cds-hooks).
 
-**Deployment and endpoint.** From a chosen service: `DeviceDefinition` (via `actor`) → deployed `Device?definition=<DeviceDefinition url>` → its `Endpoint`s (Device endpoint extension).
+**Endpoint.** The runtime DICOM endpoint of a chosen service is in `actor.option.typeReference`; `_include` it or read the referenced `Endpoint`. Optional catalog and deployment details: `DeviceDefinition` (via `actor.option.typeCanonical`) → `Device?definition=<DeviceDefinition url>`.
 
 ### 3. Integration with CDS Hooks
 
@@ -156,7 +160,7 @@ GET {baseUrl}/cds-services   →   { "services": [ ... one entry per AIScapPlanD
 | `prefetch` | `action.input.requirement` filters that have a **standard** FHIR search parameter | `series.modality` → `modality`, `series.bodySite.concept` → `body-site`, plus `patient={{context.patientId}}` |
 | `usageRequirements` | the remaining input filters, as text | Slice thickness, MR sequence, patient age: no standard search parameter, so they cannot be prefetch query parameters |
 
-Prefetch templates are FHIR queries that the CDS client runs against **its own** FHIR server, so they may only use standard search parameters. Requirements on extensions (slice thickness, MR sequence, age) stay in the PlanDefinition and are evaluated on the DICOM data (section 2c). The outputs (`action.output`) and the catalog entry (`actor`) have no field in the discovery response; clients that need them read the PlanDefinition by its `id`.
+Prefetch templates are FHIR queries that the CDS client runs against **its own** FHIR server, so they may only use standard search parameters. Requirements on extensions (slice thickness, MR sequence, age) stay in the PlanDefinition and are evaluated on the DICOM data (section 2c). The outputs (`action.output`), the provenance (`publisher`, `version`, `usage`) and the endpoint and catalog entry (`actor`) have no field in the discovery response; clients that need them read the PlanDefinition by its `id`.
 
 #### 3.2 Worked example: Acme Lung Nodule Detection
 
@@ -171,10 +175,13 @@ Prefetch templates are FHIR queries that the CDS client runs against **its own**
   "title": "Acme Lung Nodule Detection",
   "publisher": "Acme Imaging AI",
   "description": "Detects and segments pulmonary nodules on chest CT (slice thickness up to 2.5 mm, adults). Produces a DICOM Segmentation and a TID 1500 SR.",
+  "usage": "Intended use: computer-aided detection and segmentation of pulmonary nodules on chest CT in adults, to support the radiologist. Not for use as a stand-alone diagnosis.",
   "actor": [{
     "id": "ai-service",
-    "option": [{ "type": "device",
-                 "typeCanonical": "http://example.org/DeviceDefinition/AcmeLungNoduleAIService" }]
+    "option": [
+      { "type": "device", "typeCanonical": "http://example.org/DeviceDefinition/AcmeLungNoduleAIService" },
+      { "type": "device", "typeReference": { "reference": "Endpoint/AcmeAIDimseEndpoint" } }
+    ]
   }],
   "action": [{
     "id": "detect-lung-nodules",
@@ -226,6 +233,7 @@ Prefetch templates are FHIR queries that the CDS client runs against **its own**
 | `valueFilter` slice thickness `le` 2.5 mm | ❌ (extension) | `usageRequirements` |
 | `valueFilter` patient age `ge` 18 a | ❌ (extension) | `usageRequirements` |
 | `action.output` (Segmentation, Structured Report) | – | not in discovery (read the PlanDefinition) |
+| `publisher`, `version`, `usage`, `actor` (endpoint) | – | not in discovery; `usage` can be summarized in `usageRequirements` |
 
 **Step 3: the resulting entry in `GET {baseUrl}/cds-services`.**
 
