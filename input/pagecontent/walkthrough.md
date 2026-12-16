@@ -10,7 +10,7 @@ flowchart LR
   EP["Endpoint<br/>DICOM DIMSE / DICOMweb"]
   DD["DeviceDefinition<br/>AIScapDeviceDefinition<br/>(optional catalog entry)"]
   DEV["Device<br/>AIScapDevice<br/>(optional deployment)"]
-  ACT["action<br/>trigger imaging-study-available<br/>(optional; required for CDS Hooks)"]
+  ACT["action<br/>trigger imaging-study-available"]
   IN["input.requirement<br/>type ImagingStudy<br/>codeFilter + valueFilter"]
   OUT["output<br/>extension dicomSopClass: SR, PR, SC, SEG, ...<br/>requirement.type ImagingSelection"]
   PD -- "actor.option.typeReference" --> EP
