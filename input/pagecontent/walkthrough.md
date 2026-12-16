@@ -36,17 +36,12 @@ PlanDefinition elements represent the following *attributes of each AI CDS Servi
 | CDS Hooks hook | `action.trigger` (0..1) | `named-event` `imaging-study-available`. **Optional, allows using CDS Hooks Discovery API implementations** (see [section 3](#3-integration-with-cds-hooks)) |
 | Deployment | `Device.definition` → `DeviceDefinition` | **Optional allows using the AI Transparency on FHIR Device profile to reference AI Generated data downstream** (see [section 4](#4-ai-transparency-on-fhir)) |
 
-> **`action.trigger` is optional, but required for CDS Hooks.** Leave it out if the service only needs to be found through FHIR search. Add it (`type = named-event`, `name = imaging-study-available`, on the top-level action) if the service must be advertised on a CDS Hooks discovery endpoint: services without it are not listed there, and the trigger name becomes the CDS Hooks hook.
-
-Every actor option states `type = device` and references the endpoint, the catalog entry, or both (rule `aisp-4`). Example: `actor.option[0]` = `typeReference` → `Endpoint/AcmeAIDimseEndpoint`, `actor.option[1]` = `typeCanonical` → `DeviceDefinition/AcmeLungNoduleAIService`.
-
-> **DeviceDefinition / Device are optional.** Vendor, version, intended use and endpoint are in the PlanDefinition, so a service can be fully described without them. They add product-level or deployment detail, and a `Device` is what AI-generated data can point back to (see [section 4](#4-ai-transparency-on-fhir)).
 
 #### 1.1 Input requirements: filters on ImagingStudy
 
 Each input requirement is a `DataRequirement` with `type = ImagingStudy` and a list of filters, all of which must hold (AND):
 
-* **`codeFilter`**: the element at `path` has one of the listed codes (modality, body site, MR sequence).
+* **`codeFilter`**: the element at `path` has one of the listed codes (e.g. modality, body site, MR sequence).
 * **`valueFilter`**: the element at `path` compares to a value (`le 5 mm`, `ge 18 a`).
 
 DICOM attributes that `ImagingStudy` does not carry are added as **extensions**, and filters point at them with FHIRPath `extension('url')` (allowed by the restricted "Simple" FHIRPath subset used for these paths):
@@ -149,6 +144,8 @@ A CDS Hooks server publishes the services on its discovery endpoint:
 ```
 GET {baseUrl}/cds-services   →   { "services": [ ... one entry per AIScapPlanDefinition with a trigger ... ] }
 ```
+
+> **`action.trigger` is optional, but required for CDS Hooks.** Leave it out if the service only needs to be found through FHIR search. Add it (`type = named-event`, `name = imaging-study-available`, on the top-level action) if the service must be advertised on a CDS Hooks discovery endpoint: services without it are not listed there, and the trigger name becomes the CDS Hooks hook.
 
 #### 3.1 Mapping to the discovery API
 
