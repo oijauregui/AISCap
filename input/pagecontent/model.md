@@ -15,11 +15,10 @@ classDiagram
 			actor.option.typeCanonical 0..1 DeviceDefinition
 			action.trigger 0..1 named-event imaging-study-available
 			trigger REQUIRED to be listed in CDS Hooks
-			action.selectionBehavior any = alternatives in sub-actions
+			action 1..1, no sub-actions
 			action.input.requirement DataRequirement on ImagingStudy
 			action.output extension dicomSopClass + requirement ImagingSelection
-			rule aisp-2 each alternative lists series.modality codes
-			rule aisp-3 sub-actions are alternatives
+			rule aisp-2 action lists series.modality codes
 			rule aisp-4 actor option references something
 		}
 		class InputRequirement {
@@ -120,7 +119,7 @@ classDiagram
 		}
 		class AcmeHemorrhageDetection {
 			<<PlanDefinition instance>>
-			head CT up to 5 mm OR head MR T2/FLAIR
+			head CT up to 5 mm, age 18 or older
 			Secondary Capture + Structured Report
 		}
 	}
@@ -337,14 +336,14 @@ The `AIScapDeviceDefinition` (catalog entry) and `AIScapDevice` (deployment) are
 Each AI service is an `AIScapPlanDefinition`. It carries its own provenance: `publisher` (vendor), `version`, `usage` (intended use), and its runtime DICOM endpoint in `actor.option.typeReference` (`type = device`). An `AIScapDeviceDefinition` catalog entry (`actor.option.typeCanonical`) and an `AIScapDevice` deployment are optional.
 
 * `action.input.requirement` is a `DataRequirement` on `ImagingStudy` with `codeFilter`s (modality, body site, MR sequence) and `valueFilter`s (slice thickness, patient age). DICOM attributes missing from `ImagingStudy` are extensions, referenced in filter paths with `extension('url')`. Filters on `series.*` apply to the same series.
-* Alternatives are sub-actions of an action with `selectionBehavior = any`.
+* One service = one `action` with one set of input requirements; no sub-actions. A product that accepts different kinds of studies is published as separate PlanDefinitions.
 * `action.output` is one DICOM object the service returns: `extension[dicomSopClass]` gives its generic format (Structured Report, Presentation State, Secondary Capture, Segmentation, ...) and optionally the exact SOP Class UID; `requirement.type` is `ImagingSelection` (DICOM SOP instances), required by FHIR rule `pld-1`.
 
 * `action.trigger` (named-event `imaging-study-available`) is optional, but **required for the service to be advertised via CDS Hooks**.
 
-Services are discovered by searching their requirements with this guide's custom SearchParameters on `PlanDefinition` (to be loaded on the registry server): `input-modality`, `input-body-site`, `input-code` (any input code), `output-sop-class` and `device-definition`, all at any action level. `useContext` is not used.
+Services are discovered by searching their requirements with this guide's custom SearchParameters on `PlanDefinition` (to be loaded on the registry server): `input-modality`, `input-body-site`, `input-code` (any input code), `output-sop-class` and `device-definition`. `useContext` is not used.
 
 | Example service | Input | Output |
 | --- | --- | --- |
 | `AcmeLungNoduleDetection` | Thorax CT series up to 2.5 mm; age 18 or older | Segmentation + Structured Report |
-| `AcmeHemorrhageDetection` | Head CT up to 5 mm **or** head MR T2/FLAIR; age 18 or older | Secondary Capture + Structured Report |
+| `AcmeHemorrhageDetection` | Head CT series up to 5 mm; age 18 or older | Secondary Capture + Structured Report |

@@ -25,11 +25,10 @@ classDiagram
 			actor.option.typeCanonical 0..1 DeviceDefinition
 			action.trigger 0..1 named-event imaging-study-available
 			trigger REQUIRED to be listed in CDS Hooks
-			action.selectionBehavior any = alternatives in sub-actions
+			action 1..1, no sub-actions
 			action.input.requirement DataRequirement on ImagingStudy
 			action.output extension dicomSopClass + requirement ImagingSelection
-			rule aisp-2 each alternative lists series.modality codes
-			rule aisp-3 sub-actions are alternatives
+			rule aisp-2 action lists series.modality codes
 			rule aisp-4 actor option references something
 		}
 		class InputRequirement {
@@ -130,7 +129,7 @@ classDiagram
 		}
 		class AcmeHemorrhageDetection {
 			<<PlanDefinition instance>>
-			head CT up to 5 mm OR head MR T2/FLAIR
+			head CT up to 5 mm, age 18 or older
 			Secondary Capture + Structured Report
 		}
 	}
@@ -194,7 +193,7 @@ All filters of one requirement must hold (AND):
 
 * Filter paths use the restricted "Simple" FHIRPath subset, which allows `.extension("url")`.
 * **Same-series rule:** filters whose path starts with `series.` must be satisfied by the same series.
-* **Alternatives (OR):** sub-actions of an action with `selectionBehavior = any`; each sub-action is one complete filter set (rules `aisp-2`, `aisp-3`).
+* **One set of requirements per service:** exactly one `action`, no sub-actions. A product that accepts different kinds of studies is published as separate PlanDefinitions.
 * `requirement.profile` is optional and informative (FHIR-only logic).
 
 ### 2.2 Output description
@@ -220,9 +219,9 @@ Services are found by searching their requirements with this guide's custom Sear
 | `output-sop-class` | `PlanDefinition?output-sop-class=http://example.org/CodeSystem/aiscap-output-format\|segmentation` |
 | `device-definition` | `…&_include=PlanDefinition:device-definition` (R6 server) |
 
-Standard metadata search (`publisher`, `url`, `version`, `_profile`) works as usual. A search matches codes anywhere in a service, also across alternatives; the exact check of a study evaluates the candidate's filters on the study's DICOM attributes. Value limits (slice thickness, age) are not searchable. CDS Hooks discovery lists only services with an `action.trigger`.
+Standard metadata search (`publisher`, `url`, `version`, `_profile`) works as usual. The exact check of a study evaluates the candidate's filters on the study's DICOM attributes. Value limits (slice thickness, age) are not searchable. CDS Hooks discovery lists only services with an `action.trigger`.
 
-The searches were verified on a HAPI FHIR R5 server loaded with the examples and SearchParameters, including codes inside alternatives.
+The searches were verified on a HAPI FHIR R5 server loaded with the examples and SearchParameters.
 
 ---
 
@@ -231,7 +230,7 @@ The searches were verified on a HAPI FHIR R5 server loaded with the examples and
 | Service | Input | Output |
 |---|---|---|
 | `AcmeLungNoduleDetection` | Thorax CT series up to 2.5 mm; age 18 or older | Segmentation + Structured Report |
-| `AcmeHemorrhageDetection` | Head CT up to 5 mm **or** head MR T2/FLAIR; age 18 or older | Secondary Capture + Structured Report |
+| `AcmeHemorrhageDetection` | Head CT series up to 5 mm; age 18 or older | Secondary Capture + Structured Report |
 
 Both services reference the endpoint `AcmeAIDimseEndpoint` and the optional catalog entries `AcmeLungNoduleAIService` / `AcmeHemorrhageAIService`; optional deployment `AcmeHemorrhageDeviceAtHospital`.
 
@@ -242,7 +241,7 @@ Both services reference the endpoint `AcmeAIDimseEndpoint` and the optional cata
 1. **`DeviceDefinition.property` only.** Simple, but a flat list: no rules between fields and no standard search.
 2. **`CapabilityStatement` + `OperationDefinition` with `Parameters` profiles.** Precise, but `inputProfile` must profile `Parameters`, discovery needs each vendor's base URL, and the operation is never invoked through FHIR.
 3. **`PlanDefinition` with `ImagingStudy` profiles and FHIRPath invariants, plus a HAPI prefetch `Library`.** Validatable on FHIR data, but the services receive DICOM: implementers would have to build FHIR resources to use the rules.
-4. **`PlanDefinition` with DICOM-mappable filters (current).** Filters on extension paths, the same-series rule and sub-action alternatives are evaluable on DICOM; profiles are optional.
+4. **`PlanDefinition` with DICOM-mappable filters (current).** Filters on extension paths and the same-series rule are evaluable on DICOM; profiles are optional.
 
 ---
 
@@ -268,6 +267,6 @@ docker run -d --rm --name hapi -p 8080:8080 -e hapi.fhir.fhir_version=R5 hapipro
 
 * Not yet covered: prior studies, patient sex, contrast, laterality, reconstruction kernel, kVp. Outputs state only the format, not the SR template.
 * Body Part Examined needs the PS3.16 Annex L mapping to SNOMED CT; MR sequence has no standard DICOM code list.
-* The same-series rule and sub-action alternatives are conventions of this guide.
+* The same-series rule is a convention of this guide.
 * CDS Hooks discovery endpoint to be implemented.
 * The unused `AISModality` logical model; the 2 `fhir.dicom` dependency errors in the IG build.

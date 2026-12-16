@@ -46,7 +46,7 @@ Usage: #example
 * deviceName.name = "Acme Intracranial Hemorrhage Detection"
 * deviceName.type = $DeviceNameType#registered-name
 * deviceVersion.value = "1.4.0"
-* description = "Triage of intracranial hemorrhage on head CT or brain MR."
+* description = "Triage of intracranial hemorrhage on head CT."
 * manufacturer = Reference(AcmeImagingAI)
 * guideline.intendedUse = "Triage support for suspected intracranial hemorrhage."
 
@@ -127,14 +127,12 @@ Usage: #example
 * action[0].output[1].extension[dicomSopClass].valueCodeableConcept.coding[sopClassUid] = $RFC3986#urn:oid:1.2.840.10008.5.1.4.1.1.88.34 "Comprehensive 3D SR Storage"
 // ============================================================================
 // Service 2: intracranial hemorrhage detection
-// Two alternative input sets (sub-actions, selectionBehavior = any):
-//   head CT up to 5 mm  OR  head MR with a T2-weighted or FLAIR series
 // ============================================================================
 
 Instance: AcmeHemorrhageDetection
 InstanceOf: AIScapPlanDefinition
 Title: "Acme Intracranial Hemorrhage Detection"
-Description: "Triage of intracranial hemorrhage on head CT or brain MR."
+Description: "Triage of intracranial hemorrhage on head CT."
 Usage: #example
 * url = "http://example.org/PlanDefinition/AcmeHemorrhageDetection"
 * version = "1.4.0"
@@ -142,8 +140,8 @@ Usage: #example
 * title = "Acme Intracranial Hemorrhage Detection"
 * status = #active
 * publisher = "Acme Imaging AI"
-* description = "Triage of intracranial hemorrhage on head CT (slice thickness up to 5 mm) or head MR (T2-weighted or FLAIR), adults. Produces a Secondary Capture overlay and a Comprehensive SR."
-* usage = "Intended use: triage and notification of suspected intracranial hemorrhage on head CT or MR in adults, to prioritize the radiologist worklist. Not for use as a stand-alone diagnosis."
+* description = "Triage of intracranial hemorrhage on head CT (slice thickness up to 5 mm), adults. Produces a Secondary Capture overlay and a Comprehensive SR."
+* usage = "Intended use: triage and notification of suspected intracranial hemorrhage on head CT in adults, to prioritize the radiologist worklist. Not for use as a stand-alone diagnosis."
 * actor[+].id = "ai-service"
 * actor[=].title = "AI service"
 * actor[=].option[+].type = #device
@@ -155,38 +153,18 @@ Usage: #example
 * action[0].trigger.type = #named-event
 * action[0].trigger.name = "imaging-study-available"
 * action[0].participant[+].actorId = "ai-service"
-* action[0].selectionBehavior = #any
-// --- alternative 1: head CT ---
-* action[0].action[0].id = "head-ct"
-* action[0].action[0].title = "Head CT"
-* action[0].action[0].input[0].title = "Head CT series with slice thickness up to 5 mm, adult patient"
-* action[0].action[0].input[0].requirement.type = #ImagingStudy
-* action[0].action[0].input[0].requirement.codeFilter[0].path = "series.modality"
-* action[0].action[0].input[0].requirement.codeFilter[0].code = $DCM#CT "Computed Tomography"
-* action[0].action[0].input[0].requirement.codeFilter[1].path = "series.bodySite.concept"
-* action[0].action[0].input[0].requirement.codeFilter[1].code = $SCT#69536005 "Head"
-* action[0].action[0].input[0].requirement.valueFilter[0].path = "series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value"
-* action[0].action[0].input[0].requirement.valueFilter[0].comparator = #le
-* action[0].action[0].input[0].requirement.valueFilter[0].valueQuantity = 5 'mm' "mm"
-* action[0].action[0].input[0].requirement.valueFilter[1].path = "extension('http://example.org/StructureDefinition/aiscap-patient-age').value"
-* action[0].action[0].input[0].requirement.valueFilter[1].comparator = #ge
-* action[0].action[0].input[0].requirement.valueFilter[1].valueQuantity = 18 'a' "years"
-// --- alternative 2: head MR ---
-* action[0].action[1].id = "head-mr"
-* action[0].action[1].title = "Head MR"
-* action[0].action[1].input[0].title = "Head MR series, T2-weighted or FLAIR, adult patient"
-* action[0].action[1].input[0].requirement.type = #ImagingStudy
-* action[0].action[1].input[0].requirement.codeFilter[0].path = "series.modality"
-* action[0].action[1].input[0].requirement.codeFilter[0].code = $DCM#MR "Magnetic Resonance"
-* action[0].action[1].input[0].requirement.codeFilter[1].path = "series.bodySite.concept"
-* action[0].action[1].input[0].requirement.codeFilter[1].code = $SCT#69536005 "Head"
-* action[0].action[1].input[0].requirement.codeFilter[2].path = "series.extension('http://example.org/StructureDefinition/aiscap-mr-sequence').value"
-* action[0].action[1].input[0].requirement.codeFilter[2].code[0] = AIScapPreferredSequence#t2-weighted "T2-weighted"
-* action[0].action[1].input[0].requirement.codeFilter[2].code[1] = AIScapPreferredSequence#flair "FLAIR"
-* action[0].action[1].input[0].requirement.valueFilter[0].path = "extension('http://example.org/StructureDefinition/aiscap-patient-age').value"
-* action[0].action[1].input[0].requirement.valueFilter[0].comparator = #ge
-* action[0].action[1].input[0].requirement.valueFilter[0].valueQuantity = 18 'a' "years"
-// --- outputs (same for both alternatives) ---
+* action[0].input[0].title = "Head CT series with slice thickness up to 5 mm, adult patient"
+* action[0].input[0].requirement.type = #ImagingStudy
+* action[0].input[0].requirement.codeFilter[0].path = "series.modality"
+* action[0].input[0].requirement.codeFilter[0].code = $DCM#CT "Computed Tomography"
+* action[0].input[0].requirement.codeFilter[1].path = "series.bodySite.concept"
+* action[0].input[0].requirement.codeFilter[1].code = $SCT#69536005 "Head"
+* action[0].input[0].requirement.valueFilter[0].path = "series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value"
+* action[0].input[0].requirement.valueFilter[0].comparator = #le
+* action[0].input[0].requirement.valueFilter[0].valueQuantity = 5 'mm' "mm"
+* action[0].input[0].requirement.valueFilter[1].path = "extension('http://example.org/StructureDefinition/aiscap-patient-age').value"
+* action[0].input[0].requirement.valueFilter[1].comparator = #ge
+* action[0].input[0].requirement.valueFilter[1].valueQuantity = 18 'a' "years"
 * action[0].output[0].title = "Hemorrhage overlay"
 * action[0].output[0].requirement.type = #ImagingSelection
 * action[0].output[0].extension[dicomSopClass].valueCodeableConcept.coding[format] = AIScapOutputFormat#secondary-capture "Secondary Capture"

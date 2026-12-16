@@ -39,13 +39,14 @@ PlanDefinition elements represent the following *attributes of each AI CDS Servi
 
 #### 1.1 Input requirements: filters on ImagingStudy
 
-Each input requirement is a `DataRequirement` with `type = ImagingStudy` and a list of filters, all of which must hold (AND):
+Each input requirement is described by filters on `PlanDefinition.action.input.requirement` with `type = ImagingStudy` (or `Patient` if the requirement is on patient-level data) and a list of filters:
 
 * **`codeFilter`**: the element at `path` has one of the listed codes (e.g. modality, body site, MR sequence).
-* **`valueFilter`**: the element at `path` compares to a value (`le 5 mm`, `ge 18 a`).
+* **`valueFilter`**: the element at `path` compares to a value (`less or equal 5 mm`, `greater or equal 18 a`).
 
-DICOM attributes that `ImagingStudy` does not carry are added as **extensions**, and filters point at them with FHIRPath `extension('url')` (allowed by the restricted "Simple" FHIRPath subset used for these paths):
+DICOM attributes that FHIR natively does not carry in `ImagingStudy` are added as **extensions**, which hold the mapping of that attribute to DICOM, and filters point at them with FHIRPath `extension('url')`:
 
+Example of input data requirements and their representation in this model:
 | Requirement | Filter path | DICOM attribute |
 | --- | --- | --- |
 | Modality | `series.modality` | Modality (0008,0060) |
@@ -56,17 +57,16 @@ DICOM attributes that `ImagingStudy` does not carry are added as **extensions**,
 
 The first two rows follow the [ImagingStudy DICOM mapping](https://build.fhir.org/imagingstudy-mappings.html#dicom); the extensions carry their own DICOM mapping. The extensions are [Series Slice Thickness](StructureDefinition-aiscap-slice-thickness.html), [Series MR Sequence](StructureDefinition-aiscap-mr-sequence.html) and [Patient Age at Study](StructureDefinition-aiscap-patient-age.html).
 
-**Caveat: Same-series rule.** All filters of one requirement whose path starts with `series.` SHALL be satisfied by the **same series** (FHIR does not define this; this guide does). "Thorax CT with slice thickness up to 2.5 mm" therefore means one series that is CT, thorax and thin, not a CT series plus a different thin series.
-
-Example (Acme Lung Nodule Detection):
+Example describing a input data requirement for a thorax CT with slice thickness up to 2.5 mm and patient age at least 18 years:
 
 ```
-input.requirement  type = ImagingStudy
+planDefinition.action.input.requirement  type = ImagingStudy
   codeFilter   series.modality = DCM#CT
   codeFilter   series.bodySite.concept = SCT#816094009 (thorax)
   valueFilter  series.extension('…aiscap-slice-thickness').value  le 2.5 mm
   valueFilter  extension('…aiscap-patient-age').value              ge 18 a
 ```
+Recognized common data requirements for AI Serivices will have extensions inluded in this IG. AI Service develpers can create their own extensions for additional requirements not covered here, but they should provide the corresponding DICOM mapping to facilitate integration with DICOM-based systems.
 
 #### 1.3 Output description: DICOM SOP Class of the returned objects
 
@@ -95,14 +95,20 @@ action.output
 | `key-object-selection` | Key Object Selection Document (…88.59) |
 | `encapsulated-document` | Encapsulated PDF (…104.1) |
 
-UIDs abbreviated: `…` = `1.2.840.10008.5.1.4.1.1.`. DICOM does not publish a FHIR code system or value set of SOP Classes (none in the `fhir.dicom` package, FHIR core or HL7 terminology), so AIScapDicomSopClassVS is a local selection of SOP Class UIDs from DICOM PS3.4 / PS3.6. The SR template (e.g. TID 1500) and the content (e.g. which findings) are not part of the output description.
 
 ### 2. How AI services are discovered
 
-The service definitions are stored on a FHIR server (a registry). Services are found by searching their **requirements** directly, with this guide's custom SearchParameters. FHIR defines no standard search parameter on `PlanDefinition.action.input` or `.output`, so the registry must load these SearchParameter resources once. The requirements are not repeated anywhere else for discovery (e.g. in `useContext`).
+The service definitions are stored on a FHIR server, and are discovered searching for `PlanDefinition` resources, and filtering based on native and custom SearchParameters defined in this guide.
 
-**a) Search on the requirements** (at any action level, including alternatives):
 
+**a) Search based on AI Service identity** (no custom SearchParameters needed):
+
+| Question | Query |
+| --- | --- |
+| Services by vendor | `PlanDefinition?publisher=Acme` |
+| A service by canonical URL / version | `PlanDefinition?url=…&version=…` |
+
+**b) Search based on input and output data requirements** (custom SearchParameters needed):
 | SearchParameter | Indexes | Example |
 | --- | --- | --- |
 | [`input-modality`](SearchParameter-aiscap-input-modality.html) | input `codeFilter` on `series.modality` | `PlanDefinition?input-modality=http://dicom.nema.org/resources/ontology/DCM\|MR` |
@@ -111,27 +117,13 @@ The service definitions are stored on a FHIR server (a registry). Services are f
 | [`output-sop-class`](SearchParameter-aiscap-output-sop-class.html) | output format code and SOP Class UID | `PlanDefinition?output-sop-class=http://example.org/CodeSystem/aiscap-output-format\|segmentation` |
 | [`device-definition`](SearchParameter-aiscap-catalog-entry.html) | the catalog entry | `PlanDefinition?…&_include=PlanDefinition:device-definition` |
 
-Parameters combine with AND, e.g. *head MR in, DICOM Structured Report out*:
+Example: AI Serivce that requires Head MR and provide Structured Report output (*head MR in, DICOM Structured Report out*):
 
 ```
 PlanDefinition?input-modality=http://dicom.nema.org/resources/ontology/DCM|MR
               &input-body-site=http://snomed.info/sct|69536005
               &output-sop-class=http://example.org/CodeSystem/aiscap-output-format|structured-report
 ```
-
-Note that a search matches codes anywhere in the service, also across alternatives: a service with *CT of the head* **or** *MR of the thorax* matches `input-modality=CT&input-body-site=thorax`. The exact check (c) resolves this.
-
-**b) Standard metadata search** (no extra SearchParameters needed):
-
-| Question | Query |
-| --- | --- |
-| Services by vendor | `PlanDefinition?publisher=Acme` |
-| A service by URL / version | `PlanDefinition?url=…&version=…` |
-| All AI services | `PlanDefinition?_profile=http://example.org/StructureDefinition/aiscap-plan-definition` (if instances declare `meta.profile`) |
-
-**c) Exact check against a study.** Search narrows candidates by code. To decide whether a given study is suitable, the client evaluates the candidate's filters on the study's DICOM attributes (same-series rule, alternatives, comparisons). Value limits (slice thickness, age) are not searchable; they are checked in this step.
-
-**CDS Hooks.** Services can also be discovered through a CDS Hooks discovery endpoint; see [section 3](#3-integration-with-cds-hooks).
 
 **Endpoint.** The runtime DICOM endpoint of a chosen service is in `actor.option.typeReference`; `_include` it or read the referenced `Endpoint`. Optional catalog and deployment details: `DeviceDefinition` (via `actor.option.typeCanonical`) → `Device?definition=<DeviceDefinition url>`.
 
@@ -145,7 +137,7 @@ A CDS Hooks server publishes the services on its discovery endpoint:
 GET {baseUrl}/cds-services   →   { "services": [ ... one entry per AIScapPlanDefinition with a trigger ... ] }
 ```
 
-> **`action.trigger` is optional, but required for CDS Hooks.** Leave it out if the service only needs to be found through FHIR search. Add it (`type = named-event`, `name = imaging-study-available`, on the top-level action) if the service must be advertised on a CDS Hooks discovery endpoint: services without it are not listed there, and the trigger name becomes the CDS Hooks hook.
+> **`action.trigger` is optional, but required for CDS Hooks.** Leave it out if the service only needs to be found through FHIR search. There is no standard hook for the Imaging workflows, they need to be defined. In the meantime a placeholder hook defined by thi IGcan be used. Add it (`type = named-event`, `name = imaging-study-available`, on the top-level action) if the service must be advertised on a CDS Hooks discovery endpoint: services without it are not listed there, and the trigger name becomes the CDS Hooks hook.
 
 #### 3.1 Mapping to the discovery API
 
@@ -307,7 +299,7 @@ Until both guides share a FHIR version, give the R4 `AI-Device` used in a produc
 * **Output detail.** Outputs state only the format (SR, Presentation State, Secondary Capture, ...). If the SR template (e.g. TID 1500) or the produced findings matter for discovery, they need an additional extension.
 * **Terminology for body site and MR sequence.** Body Part Examined is a code string, not SNOMED CT; the PS3.16 Annex L mapping must be applied. MR sequence has no standard DICOM code list; the local code system needs agreement.
 * **Searching on value limits.** "Services that accept 3 mm slices" is not searchable; it is checked per candidate (2c).
-* **Same-series rule and alternatives** are conventions of this guide; generic FHIR tools do not know them.
+* **Same-series rule** is a convention of this guide; generic FHIR tools do not know it.
 * **CDS Hooks discovery implementation** for these PlanDefinitions (reading `action.input` directly) is still to be built.
 * **AI Transparency alignment.** `AIScapDevice` mirrors `AI-Device` only informally (R4 vs R6); formal alignment needs a common FHIR version.
 * **Clean-up.** The unused `AISModality` logical model; the `fhir.dicom` dependency errors in the IG build.

@@ -101,14 +101,9 @@ Title: "DICOM Tag Mapping"
 // ============================================================================
 
 Invariant: aisp-2
-Description: "Each action without sub-actions SHALL have an ImagingStudy input requirement that lists the accepted modalities as explicit codes on series.modality."
+Description: "Each action SHALL have an ImagingStudy input requirement that lists the accepted modalities as explicit codes on series.modality."
 Severity: #error
-Expression: "repeat(action).where(action.empty()).all(input.requirement.where(type = 'ImagingStudy' and codeFilter.where(path = 'series.modality' and code.exists()).exists()).exists())"
-
-Invariant: aisp-3
-Description: "An action with sub-actions SHALL have selectionBehavior 'any' and no inputs of its own: each sub-action is one alternative, complete set of input requirements."
-Severity: #error
-Expression: "repeat(action).where(action.exists()).all(selectionBehavior = 'any' and input.empty())"
+Expression: "action.all(input.requirement.where(type = 'ImagingStudy' and codeFilter.where(path = 'series.modality' and code.exists()).exists()).exists())"
 
 Invariant: aisp-4
 Description: "Each actor option SHALL reference a catalog entry (typeCanonical, DeviceDefinition) or a runtime endpoint (typeReference, Endpoint)."
@@ -123,11 +118,11 @@ Description: """Discoverable description of an imaging AI service: who provides 
 * Provenance: `publisher` is the vendor/manufacturer, `version` the version of the AI service, `usage` its intended use.
 * `actor.option` (type `device`): `typeReference` points to the runtime DICOM `Endpoint`; `typeCanonical` optionally points to an `AIScapDeviceDefinition` catalog entry.
 * `action.input.requirement` describes the required data as filters on `ImagingStudy`: `codeFilter` for codes (modality, body site, MR sequence) and `valueFilter` for values (slice thickness, patient age). DICOM attributes missing from `ImagingStudy` are addressed through the AIScap extensions, e.g. `series.extension('http://example.org/StructureDefinition/aiscap-slice-thickness').value`. All filters of one requirement whose path starts with `series.` SHALL be satisfied by the **same series**.
-* Alternatives (e.g. *head CT up to 5 mm* **or** *head MR with T2/FLAIR*) are sub-actions of an action with `selectionBehavior = any`; each sub-action holds one complete set of input requirements.
 * `action.output` describes each DICOM object the service returns: `extension[dicomSopClass]` gives its generic format (Structured Report, Presentation State, Secondary Capture, Segmentation, ...) and optionally the exact SOP Class UID; `requirement.type` is `ImagingSelection`, FHIR's representation of a set of DICOM SOP instances (a requirement is mandatory for an output, rule pld-1).
 * `requirement.profile` is optional and informative: it can carry logic that filters cannot express, but it applies to FHIR data only.
-* `action.trigger` is **optional**, but **required for CDS Hooks**: only services whose top-level action has a `named-event` trigger (`imaging-study-available`) are advertised on a CDS Hooks discovery endpoint, with the trigger name as the hook. FHIR search discovery does not need it."""
-* obeys aisp-2 and aisp-3 and aisp-4
+* One AI service = one `action` with one set of input requirements (no sub-actions); a service that accepts different kinds of studies is published as separate PlanDefinitions.
+* `action.trigger` is **optional**, but **required for CDS Hooks**: only services whose action has a `named-event` trigger (`imaging-study-available`) are advertised on a CDS Hooks discovery endpoint, with the trigger name as the hook. FHIR search discovery does not need it."""
+* obeys aisp-2 and aisp-4
 * url 1..1
 * version 1..1
 * version ^short = "Version of the AI service (by convention the AI software version)"
@@ -146,14 +141,17 @@ Description: """Discoverable description of an imaging AI service: who provides 
 * actor.option.typeReference ^short = "Runtime DICOM endpoint of the AI service"
 * actor.option.typeCanonical only Canonical(AIScapDeviceDefinition)
 * actor.option.typeCanonical ^short = "Optional catalog entry (DeviceDefinition) of the AI service"
-* action 1..*
+* action 1..1
+* action ^short = "The AI service: one action with its inputs, outputs and optional trigger"
+* action.action 0..0
 * action.trigger 0..1
 * action.trigger ^short = "CDS Hooks hook. Optional, but REQUIRED for the service to be advertised via CDS Hooks"
 * action.trigger ^definition = "The CDS Hooks hook this service is advertised for. Optional for FHIR search discovery. A service is only listed on a CDS Hooks discovery endpoint if its top-level action has this named-event trigger; the trigger name becomes the CDS Hooks hook."
 * action.trigger.type = #named-event
 * action.trigger.name 1..1
 * action.trigger.name = "imaging-study-available"
-* action.input ^short = "Input requirements (on actions without sub-actions)"
+* action.input 1..*
+* action.input ^short = "Input requirements (all must hold)"
 * action.input.requirement 1..1
 * action.input.requirement.profile ^short = "Optional, informative profile for logic that filters cannot express"
 * action.output 1..*
@@ -171,65 +169,65 @@ Description: """Discoverable description of an imaging AI service: who provides 
 Instance: AIScapInputModality
 InstanceOf: SearchParameter
 Title: "AI Service input modality"
-Description: "Searches AI service definitions by the accepted acquisition modality: the codes of input codeFilters on series.modality, at any action level (including alternatives)."
+Description: "Searches AI service definitions by the accepted acquisition modality: the codes of input codeFilters on series.modality."
 Usage: #definition
 * id = "aiscap-input-modality"
 * url = "http://example.org/SearchParameter/aiscap-input-modality"
 * name = "AIScapInputModality"
 * status = #active
-* description = "PlanDefinition.action(.action)*.input.requirement.codeFilter where path = 'series.modality' (e.g. DCM|CT)."
+* description = "PlanDefinition.action.input.requirement.codeFilter where path = 'series.modality' (e.g. DCM|CT)."
 * code = #input-modality
 * base = #PlanDefinition
 * type = #token
-* expression = "PlanDefinition.repeat(action).input.requirement.codeFilter.where(path = 'series.modality').code"
+* expression = "PlanDefinition.action.input.requirement.codeFilter.where(path = 'series.modality').code"
 * processingMode = #normal
 
 Instance: AIScapInputBodySite
 InstanceOf: SearchParameter
 Title: "AI Service input body site"
-Description: "Searches AI service definitions by the accepted anatomy: the codes of input codeFilters on series.bodySite.concept, at any action level (including alternatives)."
+Description: "Searches AI service definitions by the accepted anatomy: the codes of input codeFilters on series.bodySite.concept."
 Usage: #definition
 * id = "aiscap-input-body-site"
 * url = "http://example.org/SearchParameter/aiscap-input-body-site"
 * name = "AIScapInputBodySite"
 * status = #active
-* description = "PlanDefinition.action(.action)*.input.requirement.codeFilter where path = 'series.bodySite.concept' (e.g. SNOMED CT 69536005 Head)."
+* description = "PlanDefinition.action.input.requirement.codeFilter where path = 'series.bodySite.concept' (e.g. SNOMED CT 69536005 Head)."
 * code = #input-body-site
 * base = #PlanDefinition
 * type = #token
-* expression = "PlanDefinition.repeat(action).input.requirement.codeFilter.where(path = 'series.bodySite.concept').code"
+* expression = "PlanDefinition.action.input.requirement.codeFilter.where(path = 'series.bodySite.concept').code"
 * processingMode = #normal
 
 Instance: AIScapInputCode
 InstanceOf: SearchParameter
 Title: "AI Service input code"
-Description: "Searches AI service definitions by any code in their input data requirements (modality, anatomy, MR sequence, ...), at any action level. Use input-modality or input-body-site for an exact match on one requirement."
+Description: "Searches AI service definitions by any code in their input data requirements (modality, anatomy, MR sequence, ...). Use input-modality or input-body-site for an exact match on one requirement."
 Usage: #definition
 * id = "aiscap-input-code"
 * url = "http://example.org/SearchParameter/aiscap-input-code"
 * name = "AIScapInputCode"
 * status = #active
-* description = "Codes in PlanDefinition.action(.action)*.input.requirement.codeFilter.code (e.g. DCM|CT)."
+* description = "Codes in PlanDefinition.action.input.requirement.codeFilter.code (e.g. DCM|CT)."
 * code = #input-code
 * base = #PlanDefinition
 * type = #token
-* expression = "PlanDefinition.repeat(action).input.requirement.codeFilter.code"
+* expression = "PlanDefinition.action.input.requirement.codeFilter.code"
 * processingMode = #normal
 
 Instance: AIScapOutputSopClassSearch
 InstanceOf: SearchParameter
 Title: "AI Service output SOP Class"
-Description: "Searches AI service definitions by the DICOM SOP Class of the objects they return: the generic format (e.g. segmentation) or an exact SOP Class UID, at any action level."
+Description: "Searches AI service definitions by the DICOM SOP Class of the objects they return: the generic format (e.g. segmentation) or an exact SOP Class UID."
 Usage: #definition
 * id = "aiscap-output-sop-class"
 * url = "http://example.org/SearchParameter/aiscap-output-sop-class"
 * name = "AIScapOutputSopClass"
 * status = #active
-* description = "DICOM SOP Class extension on PlanDefinition.action(.action)*.output (generic format code or SOP Class UID)."
+* description = "DICOM SOP Class extension on PlanDefinition.action.output (generic format code or SOP Class UID)."
 * code = #output-sop-class
 * base = #PlanDefinition
 * type = #token
-* expression = "PlanDefinition.repeat(action).output.extension('http://example.org/StructureDefinition/aiscap-dicom-sop-class').value"
+* expression = "PlanDefinition.action.output.extension('http://example.org/StructureDefinition/aiscap-dicom-sop-class').value"
 * processingMode = #normal
 
 Instance: AIScapCatalogEntry

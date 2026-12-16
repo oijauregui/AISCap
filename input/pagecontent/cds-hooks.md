@@ -10,7 +10,7 @@ flowchart LR
   subgraph PD["PlanDefinition (AIScapPlanDefinition)"]
     ID["id, title, description"]
     TR["action.trigger (required here)<br/>named-event: imaging-study-available"]
-    IN["action(.action).input.requirement<br/>ImagingStudy filters"]
+    IN["action.input.requirement<br/>ImagingStudy filters"]
   end
   subgraph DISC["GET /cds-services"]
     S["service<br/>id, title, description"]
