@@ -4,7 +4,7 @@ FHIR R6 (`6.0.0-snapshot1`) Implementation Guide, authored in FSH, for **discove
 
 The AI services are **invoked over DICOM** (DIMSE, DICOMweb, UPS). FHIR is used only to describe and find them. Every requirement is therefore written so that an implementer can evaluate it directly on DICOM attributes, without building FHIR resources from the DICOM data.
 
-The guide's pages explain the model in detail: **Walkthrough** (`input/pagecontent/walkthrough.md`), **Model**, **Input Conditions** and **CDS Hooks**.
+The guide's pages explain the model in detail: **Walkthrough** (`input/pagecontent/walkthrough.md`), **Model** and **CDS Hooks**.
 
 ---
 
