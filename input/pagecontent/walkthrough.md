@@ -21,6 +21,7 @@ flowchart LR
   ACT --> OUT
 ```
 
+PlanDefinition elements represent the following *attributes of each AI CDS Service*:
 
 | Part | Element | Content |
 | --- | --- | --- |
@@ -29,17 +30,17 @@ flowchart LR
 | Version | `version` (1..1) | Version of the AI service; by convention the AI software version |
 | Intended use | `usage` (1..1) | Clinical intended use of the AI service (markdown) |
 | Runtime endpoint | `actor.option.typeReference` → `Endpoint` (`type = device`) | DICOM DIMSE / DICOMweb endpoint the service receives studies on (optional) |
-| Catalog entry | `actor.option.typeCanonical` → `AIScapDeviceDefinition` (`type = device`) | Optional product-level detail. Requirements are not repeated there |
 | Input requirements | `action.input.requirement` | Filters on `ImagingStudy` (section 1.1). They are also what services are searched on (section 2) |
 | Output description | `action.output` | DICOM SOP Class of each returned object (format + optional UID), in `extension[dicomSopClass]` (section 1.3) |
-| CDS Hooks hook | `action.trigger` (0..1) | `named-event` `imaging-study-available`. **Optional, but required for CDS Hooks** (see below) |
-| Deployment | `Device.definition` → `DeviceDefinition` | Optional deployed instance (see note below) |
+| Catalog entry | `actor.option.typeCanonical` → `AIScapDeviceDefinition` (`type = device`) | Optional product-level detail. |
+| CDS Hooks hook | `action.trigger` (0..1) | `named-event` `imaging-study-available`. **Optional, allows using CDS Hooks Discovery API implementations** (see [section 3](#3-integration-with-cds-hooks)) |
+| Deployment | `Device.definition` → `DeviceDefinition` | **Optional allows using the AI Transparency on FHIR Device profile to reference AI Generated data downstream** (see [section 4](#4-ai-transparency-on-fhir)) |
 
 > **`action.trigger` is optional, but required for CDS Hooks.** Leave it out if the service only needs to be found through FHIR search. Add it (`type = named-event`, `name = imaging-study-available`, on the top-level action) if the service must be advertised on a CDS Hooks discovery endpoint: services without it are not listed there, and the trigger name becomes the CDS Hooks hook.
 
 Every actor option states `type = device` and references the endpoint, the catalog entry, or both (rule `aisp-4`). Example: `actor.option[0]` = `typeReference` → `Endpoint/AcmeAIDimseEndpoint`, `actor.option[1]` = `typeCanonical` → `DeviceDefinition/AcmeLungNoduleAIService`.
 
-> **DeviceDefinition / Device are optional.** Vendor, version, intended use and endpoint are in the PlanDefinition, so a service can be fully described without them. They can be added for product-level or deployment detail. The HL7 [AI Transparency IG](https://build.fhir.org/ig/HL7/aitransparency-ig/branches/main/en/StructureDefinition-AI-Device.html) defines an `AI-Device` profile on `Device` for describing AI systems, but it is based on FHIR R4 (4.0.1) and still a CI build, so this R6 guide cannot depend on it or derive from it. Its elements (manufacturer, name, version, type, model card) can be represented on `AIScapDevice` / `AIScapDeviceDefinition` where needed.
+> **DeviceDefinition / Device are optional.** Vendor, version, intended use and endpoint are in the PlanDefinition, so a service can be fully described without them. They add product-level or deployment detail, and a `Device` is what AI-generated data can point back to (see [section 4](#4-ai-transparency-on-fhir)).
 
 #### 1.1 Input requirements: filters on ImagingStudy
 
@@ -257,7 +258,53 @@ Prefetch templates are FHIR queries that the CDS client runs against **its own**
 
 The prefetch returns the patient and the patient's thorax CT studies; whether a study also meets the slice-thickness and age limits is decided on its DICOM attributes. The `prefetch` keys (`patient`, `studies`) are chosen by the CDS service; the values are standard FHIR queries with CDS Hooks prefetch tokens. See [CDS Hooks](cds-hooks.html) for the general mapping.
 
-### 4. Open points
+### 4. AI Transparency on FHIR
+
+The HL7 [AI Transparency on FHIR](https://build.fhir.org/ig/HL7/aitransparency-ig/branches/main/en/index.html) implementation guide (`hl7.fhir.uv.aitransparency`, trial use) defines how to record that FHIR data was **produced or changed by AI**, so that downstream users can see it. This guide describes AI services *before* they run; AI Transparency describes the data they produce *after* they ran. The optional `Device` connects the two.
+
+#### 4.1 What AI Transparency defines
+
+| Artifact | Purpose |
+| --- | --- |
+| Security label `AIAST` ("Artificial Intelligence asserted", `http://terminology.hl7.org/CodeSystem/v3-ObservationValue`) in `meta.security` | Marks a resource as asserted by AI |
+| [`AI-Provenance`](https://build.fhir.org/ig/HL7/aitransparency-ig/branches/main/en/StructureDefinition-AI-Provenance.html) (Provenance) | `target` = the AI-produced resources; `agent.who` = the AI system (an `AI-Device`); optional `entity` for the model card and input prompt |
+| [`AI-Device`](https://build.fhir.org/ig/HL7/aitransparency-ig/branches/main/en/StructureDefinition-AI-Device.html) (Device) | The AI system: `type` (1..1), manufacturer, name, model number, version, contact, safety; extensions `aiKind` (kind of AI technique) and `modelCardDescription` (reference to an `AI-ModelCard`) |
+| `AI-ModelCard` (DocumentReference) | The model card of the AI system |
+
+#### 4.2 How it connects to an AI service definition
+
+```mermaid
+flowchart LR
+  RES["AI result in FHIR<br/>e.g. Observation, DiagnosticReport,<br/>ImagingSelection (from DICOM SR / SEG)<br/>meta.security AIAST"]
+  PROV["Provenance<br/>AI-Provenance"]
+  DEV["Device<br/>AIScapDevice<br/>(AI-Device elements)"]
+  DD["DeviceDefinition<br/>AIScapDeviceDefinition"]
+  PD["PlanDefinition<br/>AIScapPlanDefinition"]
+  PROV -- "target" --> RES
+  PROV -- "agent.who" --> DEV
+  DEV -- "definition" --> DD
+  PD -- "actor.option.typeCanonical" --> DD
+```
+
+When a deployed AI service produces results that are represented in FHIR (for example measurements from a DICOM SR as `Observation`s, or a DICOM Segmentation as an `ImagingSelection`), the producing system records an `AI-Provenance` whose `agent.who` is the `Device` of the deployed service. From that `Device`, `Device.definition` leads to the `DeviceDefinition`, and `PlanDefinition?device-definition=<DeviceDefinition url>` finds the AI service definition: what the service accepts, what it returns, its vendor, version and intended use.
+
+This is why `AIScapDevice` and `AIScapDeviceDefinition` are kept as optional profiles: they are not needed to discover a service, but they are the anchor that AI-generated data points back to.
+
+#### 4.3 FHIR version gap
+
+AI Transparency on FHIR is based on FHIR **R4** (4.0.1) and is a continuous-integration build; this guide is FHIR **R6**. An R6 guide cannot depend on an R4 package or derive its profiles from R4 profiles, so `AIScapDevice` is not formally an `AI-Device`. The `AI-Device` elements map to R6 `Device` as follows:
+
+| AI-Device (R4) | AIScapDevice (R6) |
+| --- | --- |
+| `manufacturer`, `modelNumber`, `identifier`, `contact`, `safety`, `type` | same element names |
+| `deviceName` | `name` |
+| `version` | `deviceVersion` |
+| `owner`, `url` | no R6 element |
+| extensions `aiKind`, `modelCardDescription` | not available in R6 without a cross-version equivalent |
+
+Until both guides share a FHIR version, give the R4 `AI-Device` used in a producing system and the R6 `AIScapDevice` / `AIScapDeviceDefinition` in the registry the **same identifier**, so AI-generated data can be traced to the service definition across versions.
+
+### 5. Open points
 
 * **Requirements not covered yet:** prior studies (a second ImagingStudy input?), patient sex (Patient's Sex (0010,0040)), contrast, laterality, reconstruction kernel, kVp. Each needs an extension (or a native element) and a DICOM mapping.
 * **Output detail.** Outputs state only the format (SR, Presentation State, Secondary Capture, ...). If the SR template (e.g. TID 1500) or the produced findings matter for discovery, they need an additional extension.
@@ -265,5 +312,6 @@ The prefetch returns the patient and the patient's thorax CT studies; whether a 
 * **Searching on value limits.** "Services that accept 3 mm slices" is not searchable; it is checked per candidate (2c).
 * **Same-series rule and alternatives** are conventions of this guide; generic FHIR tools do not know them.
 * **CDS Hooks discovery implementation** for these PlanDefinitions (reading `action.input` directly) is still to be built.
+* **AI Transparency alignment.** `AIScapDevice` mirrors `AI-Device` only informally (R4 vs R6); formal alignment needs a common FHIR version.
 * **Clean-up.** The unused `AISModality` logical model; the `fhir.dicom` dependency errors in the IG build.
 {% endraw %}
